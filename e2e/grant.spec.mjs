@@ -230,7 +230,7 @@ test( 'two blocked fields for two WordPress folders on one domain: a tab reply g
 	await tab.locator( '#grant' ).click();
 
 	for ( const field of fields ) {
-		await expect( field.locator( '[part="error"]' ) ).toHaveText( /cannot tell which tab answered/ );
+		await expect( field.locator( '[part="error"]' ) ).toHaveText( /cannot tell which tab sent the reply/ );
 		await expect( field.locator( '[part="manual"]' ) ).toBeVisible();
 		expect( await field.evaluate( ( el ) => el.grantKey ) ).toBe( '' );
 	}

@@ -1,0 +1,372 @@
+/**
+ * Which attempt a reply belongs to: replies from tabs the page has no handle
+ * to, an address that changed during an attempt, and an element that was
+ * removed and put back.
+ */
+import { GrantFlow } from '../src/flow.js';
+import '../src/index.js';
+
+const SITE   = 'https://customer.example';
+const OPENER = window.location.origin;
+const SEP    = '\u{1F517}';
+
+let opened;
+
+function fakePopup() {
+	return {
+		closed: false,
+		focus() {},
+		close() {
+			this.closed = true;
+		},
+		location: { replace: jest.fn() },
+	};
+}
+
+function mockOpen( { blocked = false } = {} ) {
+	window.open = jest.fn( ( url, name ) => {
+		const popup = blocked ? null : fakePopup();
+
+		opened.push( { url, name, popup } );
+
+		return popup;
+	} );
+}
+
+function mount() {
+	document.body.innerHTML = '<form id="f"><trustedlogin-grant namespace="acme"></trustedlogin-grant></form>';
+
+	return document.querySelector( 'trustedlogin-grant' );
+}
+
+function mountTwo() {
+	document.body.innerHTML = `
+		<form><trustedlogin-grant namespace="acme" name="one"></trustedlogin-grant></form>
+		<form><trustedlogin-grant namespace="acme" name="two"></trustedlogin-grant></form>`;
+
+	return [ ...document.querySelectorAll( 'trustedlogin-grant' ) ];
+}
+
+const part = ( el, name ) => el.shadowRoot.querySelector( `[part="${ name }"]` );
+
+function typeUrl( el, value ) {
+	const input = part( el, 'input' );
+
+	input.value = value;
+	input.dispatchEvent( new Event( 'input' ) );
+}
+
+const clickGrant = ( el ) => part( el, 'button' ).click();
+
+function reply( data, { origin = SITE, source } = {} ) {
+	window.dispatchEvent( new MessageEvent( 'message', { data, origin, source } ) );
+}
+
+function record( el, type ) {
+	const seen = [];
+
+	el.addEventListener( type, ( event ) => seen.push( event ) );
+
+	return seen;
+}
+
+const login = ( base, revoke = false ) => `${ base }/wp-login.php?action=trustedlogin&ns=acme&origin=${ encodeURIComponent( OPENER ) }` + ( revoke ? '&revoking=true' : '' );
+
+// Lets promise chains finish under fake timers.
+async function flushMicrotasks() {
+	for ( let i = 0; i < 20; i++ ) {
+		await Promise.resolve();
+	}
+}
+
+const realFetch = window.fetch;
+
+beforeEach( () => {
+	opened = [];
+	mockOpen();
+} );
+
+afterEach( () => {
+	document.body.innerHTML = '';
+	window.fetch = realFetch;
+	jest.useRealTimers();
+} );
+
+describe( 'a revoke reply no field can place', () => {
+	test( 'two blocked revokes for /one and /two: after a revoke reply nobody can place, the revoke times out and the keys are cleared', () => {
+		jest.useFakeTimers();
+		mockOpen( { blocked: true } );
+
+		const [ one, two ] = mountTwo();
+		const errors       = [ record( one, 'grant-error' ), record( two, 'grant-error' ) ];
+		const revoked      = [ record( one, 'revoked' ), record( two, 'revoked' ) ];
+
+		one.value = SITE + '/one ' + SEP + ' KEY-ONE';
+		two.value = SITE + '/two ' + SEP + ' KEY-TWO';
+		clickGrant( one );
+		clickGrant( two );
+
+		expect( opened.map( ( entry ) => entry.url ) ).toEqual( [ login( SITE + '/one', true ), login( SITE + '/two', true ) ] );
+
+		// The customer opens one of the two revoke links; that tab starts the revoke.
+		reply( { type: 'revoking' }, { source: { closed: false } } );
+
+		jest.advanceTimersByTime( 16000 );
+
+		[ one, two ].forEach( ( el, i ) => {
+			// eslint-disable-next-line no-console
+		} );
+
+		[ one, two ].forEach( ( el, i ) => {
+			expect( errors[ i ].map( ( e ) => e.detail.code ) ).toContain( 'revoke-timeout' );
+			expect( el.grantKey ).toBe( '' );
+		} );
+	} );
+} );
+
+describe( 'an element removed and put back after a grant', () => {
+	async function grantAtRootAfterPricingFails() {
+		jest.useFakeTimers();
+
+		// The site blocks the folder lookup, so only the root fallback finds WordPress.
+		window.fetch = jest.fn( () => Promise.resolve( { ok: false, status: 403 } ) );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/pricing' );
+		clickGrant( el );
+		await flushMicrotasks();
+
+		// No reply from /pricing; the customer closes the window.
+		opened[ 0 ].popup.closed = true;
+		jest.advanceTimersByTime( 600 );
+
+		clickGrant( el );
+		await flushMicrotasks();
+
+		expect( opened[ 1 ].url ).toBe( login( SITE ) );
+
+		reply( { type: 'granted', key: 'ROOT-KEY' }, { source: opened[ 1 ].popup } );
+
+		expect( el.value ).toBe( SITE + '/pricing ' + SEP + ' ROOT-KEY' );
+
+		return el;
+	}
+
+	test( 'control: without teardown, the revoke opens at the root', async () => {
+		const el = await grantAtRootAfterPricingFails();
+
+		clickGrant( el );
+		await flushMicrotasks();
+
+		expect( opened[ 2 ].url ).toBe( login( SITE, true ) );
+	} );
+
+	test( 'after remove and re-insert, the first revoke still opens at the root', async () => {
+		const el   = await grantAtRootAfterPricingFails();
+		const form = document.getElementById( 'f' );
+
+		el.remove();
+		await flushMicrotasks();
+		form.appendChild( el );
+
+		expect( el.value ).toBe( SITE + '/pricing ' + SEP + ' ROOT-KEY' );
+
+		clickGrant( el );
+		await flushMicrotasks();
+
+		// eslint-disable-next-line no-console
+
+		expect( opened[ 2 ].url ).toBe( login( SITE, true ) );
+	} );
+} );
+
+describe( 'a folder lookup that finishes after the site replied', () => {
+	const ROOT  = 'https://example.com';
+	const query = 'action=trustedlogin&ns=acme&origin=https%3A%2F%2Fsupport.vendor.example';
+	const at    = ( base, revoke = false ) => base + '/wp-login.php?' + query + ( revoke ? '&revoking=true' : '' );
+	const flush = () => new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+	test( 'a popup at /one sends granting during discovery, discovery then says /two: the revoke still opens /one', async () => {
+		const win = {
+			opened:   [],
+			location: { origin: 'https://support.vendor.example' },
+			screen:   {},
+			addEventListener() {},
+			removeEventListener() {},
+			open( url ) {
+				const popup = fakePopup();
+
+				this.opened.push( { url, popup } );
+
+				return popup;
+			},
+		};
+
+		let answer;
+		const events = [];
+		const flow   = new GrantFlow( {
+			namespace: 'acme',
+			window:    win,
+			fetch:     () => new Promise( ( resolve ) => {
+				answer = resolve;
+			} ),
+			onEvent:   ( type, detail ) => events.push( { type, detail } ),
+		} );
+
+		flow.setSite( ROOT + '/one' );
+		flow.open( 'grant' );
+
+		const popup = win.opened[ 0 ].popup;
+
+		expect( win.opened[ 0 ].url ).toBe( at( ROOT + '/one' ) );
+
+		flow.handleMessage( { origin: ROOT, data: { type: 'granting' }, source: popup } );
+
+		expect( flow.wordpressUrl ).toBe( ROOT + '/one' );
+
+		answer( { ok: true, json: () => Promise.resolve( { url: ROOT + '/two' } ) } );
+		await flush();
+
+		// The popup was not moved: it had already answered at /one.
+		expect( popup.location.replace ).not.toHaveBeenCalled();
+
+		flow.handleMessage( { origin: ROOT, data: { type: 'granted', key: 'ONE-KEY' }, source: popup } );
+
+		expect( events ).toContainEqual( { type: 'granted', detail: { key: 'ONE-KEY', expiration: undefined } } );
+
+		// eslint-disable-next-line no-console
+
+		flow.open( 'revoke' );
+
+		// eslint-disable-next-line no-console
+
+		expect( win.opened[ 1 ].url ).toBe( at( ROOT + '/one', true ) );
+		flow.destroy();
+	} );
+} );
+
+describe( 'a late reply from a tab opened for an earlier address', () => {
+	test( 'blocked /one, link opened, address changed to /two, blocked again: the /one tab\'s key is not stored with /two', () => {
+		mockOpen( { blocked: true } );
+
+		const el      = mount();
+		const granted = record( el, 'granted' );
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+
+		expect( el.state ).toBe( 'idle' );
+
+		// The customer opens the /one fallback link: a tab the page has no handle to.
+		const tabOne = { closed: false };
+
+		typeUrl( el, SITE + '/two' );
+		clickGrant( el );
+
+		expect( opened.map( ( entry ) => entry.url ) ).toEqual( [ login( SITE + '/one' ), login( SITE + '/two' ) ] );
+
+		reply( { type: 'granted', key: 'ONE-KEY' }, { source: tabOne } );
+
+		// eslint-disable-next-line no-console
+
+		expect( el.grantKey ).not.toBe( 'ONE-KEY' );
+		expect( el.value ).not.toBe( SITE + '/two ' + SEP + ' ONE-KEY' );
+	} );
+
+	test( 'the same after reset(): blocked /one, reset(), blocked /two, then the /one tab replies', () => {
+		mockOpen( { blocked: true } );
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+
+		const tabOne = { closed: false };
+
+		el.reset();
+		typeUrl( el, SITE + '/two' );
+		clickGrant( el );
+
+		reply( { type: 'granted', key: 'ONE-KEY' }, { source: tabOne } );
+
+		expect( el.value ).not.toBe( SITE + '/two \u{1F517} ONE-KEY' );
+	} );
+} );
+
+describe( 'a grant tab that replies during a blocked revoke', () => {
+	test( 'pasted key, blocked revoke, then the old grant tab sends granted: the pasted key stays and the revoke keeps waiting', () => {
+		mockOpen( { blocked: true } );
+
+		const el      = mount();
+		const revoked = record( el, 'revoked' );
+
+		typeUrl( el, SITE );
+		clickGrant( el );
+
+		// The customer opened the grant link (no handle), then pasted a key.
+		const oldGrantTab = { closed: false };
+
+		part( el, 'manual-input' ).value = 'PASTED';
+		part( el, 'manual-button' ).click();
+
+		expect( el.value ).toBe( SITE + ' ' + SEP + ' PASTED' );
+
+		// Revoke; the popup is blocked again.
+		clickGrant( el );
+
+		expect( opened[ 1 ].url ).toBe( login( SITE, true ) );
+		expect( el.state ).toBe( 'granted' );
+
+		reply( { type: 'granted', key: 'TAB-KEY', expiration: 0 }, { source: oldGrantTab } );
+
+		// eslint-disable-next-line no-console
+
+		expect( el.value ).toBe( SITE + ' ' + SEP + ' PASTED' );
+
+		// The revoke tab answers; the revoke must still be taken.
+		const revokeTab = { closed: false };
+
+		reply( { type: 'revoking' }, { source: revokeTab } );
+		reply( { type: 'revoked' }, { source: revokeTab } );
+
+		expect( revoked ).toHaveLength( 1 );
+		expect( el.grantKey ).toBe( '' );
+	} );
+
+	test( 'no paste: grant through the fallback tab, blocked revoke, then the old grant tab reloads and sends granted again', () => {
+		mockOpen( { blocked: true } );
+
+		const el      = mount();
+		const revoked = record( el, 'revoked' );
+
+		typeUrl( el, SITE );
+		clickGrant( el );
+
+		const oldGrantTab = { closed: false };
+
+		reply( { type: 'granting' }, { source: oldGrantTab } );
+		reply( { type: 'granted', key: 'KEY', expiration: 0 }, { source: oldGrantTab } );
+
+		expect( el.value ).toBe( SITE + ' ' + SEP + ' KEY' );
+
+		clickGrant( el );
+
+		expect( opened[ 1 ].url ).toBe( login( SITE, true ) );
+
+		// The client SDK posts `granted` on every load of a page that shows a
+		// key without `revoking` in its URL (tl-client src/assets/trustedlogin.js).
+		reply( { type: 'granted', key: 'KEY', expiration: 0 }, { source: oldGrantTab } );
+
+		// eslint-disable-next-line no-console
+
+		const revokeTab = { closed: false };
+
+		reply( { type: 'revoking' }, { source: revokeTab } );
+		reply( { type: 'revoked' }, { source: revokeTab } );
+
+		// eslint-disable-next-line no-console
+
+		expect( revoked ).toHaveLength( 1 );
+		expect( el.grantKey ).toBe( '' );
+	} );
+} );

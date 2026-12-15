@@ -49,6 +49,10 @@ export const MESSAGE_TYPES = Object.freeze( /** @type {const} */ ( [
 	'revoke_error',
 ] ) );
 
+function repliesFor( flowType ) {
+	return 'revoke' === flowType ? [ 'revoking', 'revoked', 'revoke_error' ] : [ 'granting', 'granted', 'grant_error' ];
+}
+
 /**
  * Every live flow on the page. A reply has to be matched to the one flow
  * that opened its window, and flows check each other's claims here.
@@ -445,9 +449,11 @@ function closeQuietly( popup ) {
  *                   with `url` (with `rel="opener"`) is still accepted.
  * - `popup-closed`  The popup closed before a final reply.
  *                   detail: { type, receivedProgress }
- * - `reply-ambiguous` A tab replied while another flow's popup was blocked
- *                   too, for a different address on the same origin. Neither
- *                   flow takes it; the customer pastes the key the tab shows.
+ * - `reply-ambiguous` A tab replied, and a blocked attempt for a different
+ *                   address on the same origin could have opened it: another
+ *                   flow's, or this flow's before its address changed. The
+ *                   flow does not take it; the customer pastes the key the
+ *                   tab shows. A revoke still times out and clears the key.
  *                   detail: { type }
  */
 export class GrantFlow {
@@ -504,6 +510,7 @@ export class GrantFlow {
 		this.closeWatch        = null;
 		this.revokeTimer       = null;
 		this.destroyed         = false;
+		this.abandonedFallback = null;
 
 		this.handleMessage = this.handleMessage.bind( this );
 		this.win.addEventListener( 'message', this.handleMessage );
@@ -693,7 +700,7 @@ export class GrantFlow {
 		}
 
 		// A failed lookup is not remembered, so the next try looks again.
-		if ( found.found && siteBase === this.siteBase ) {
+		if ( found.found && siteBase === this.siteBase && ! this.wordpressUrl ) {
 			this.wordpressUrl = found.url;
 		}
 
@@ -806,7 +813,7 @@ export class GrantFlow {
 	 *                                      flow on this origin waits for a
 	 *                                      different address.
 	 */
-	replyOwner( source ) {
+	replyOwner( source, type ) {
 		if ( ! this.flowActive ) {
 			return 'other';
 		}
@@ -831,6 +838,11 @@ export class GrantFlow {
 			return this.fallbackSource === source ? 'mine' : 'other';
 		}
 
+		// A tab with no handle is only taken by a reply for this action.
+		if ( type && ! repliesFor( this.flowType ).includes( type ) ) {
+			return 'other';
+		}
+
 		if ( ambiguousSources.has( source ) ) {
 			return 'ambiguous';
 		}
@@ -838,6 +850,7 @@ export class GrantFlow {
 		for ( const flow of flows ) {
 			const rival = flow !== this
 				&& flow.waitsForFallbackTab()
+				&& ( ! type || repliesFor( flow.flowType ).includes( type ) )
 				&& flow.siteOrigin === this.siteOrigin
 				&& flow.fallbackBase() !== this.fallbackBase();
 
@@ -846,6 +859,14 @@ export class GrantFlow {
 
 				return 'ambiguous';
 			}
+		}
+
+		const abandoned = this.abandonedFallback;
+
+		if ( abandoned && abandoned.origin === this.siteOrigin && abandoned.base !== this.fallbackBase() ) {
+			ambiguousSources.add( source );
+
+			return 'ambiguous';
 		}
 
 		this.fallbackSource = source;
@@ -895,15 +916,25 @@ export class GrantFlow {
 			return;
 		}
 
-		const owner = this.replyOwner( event.source );
+		const owner = this.replyOwner( event.source, data.type );
 
 		if ( 'ambiguous' === owner ) {
-			this.log( 'Dropped a message: another field on this page waits for a tab from a different address on', this.siteOrigin );
+			this.log( 'Dropped a message: a tab for a different address on', this.siteOrigin, 'could have sent it' );
+
+			const ambiguousOpenId = this.openId;
 
 			// Once per attempt: the tab sends a message at each step.
 			if ( ! this.reportedAmbiguous ) {
 				this.reportedAmbiguous = true;
 				this.emit( 'reply-ambiguous', { type: this.flowType } );
+			}
+
+			// A revoke ran for one of the fields, and this one cannot confirm
+			// its own: end it the way an unconfirmed revoke ends.
+			const revokeStarted = 'revoking' === data.type || 'revoked' === data.type;
+
+			if ( revokeStarted && 'revoke' === this.flowType && ambiguousOpenId === this.openId && this.flowActive && ! this.revokeTimer ) {
+				this.startRevokeTimer( ambiguousOpenId );
 			}
 
 			return;
@@ -950,18 +981,7 @@ export class GrantFlow {
 
 			case 'revoking':
 				this.emit( 'revoking', {} );
-
-				clearTimeout( this.revokeTimer );
-				this.revokeCompleted = false;
-
-				this.revokeTimer = setTimeout( () => {
-					if ( this.revokeCompleted || openId !== this.openId ) {
-						return;
-					}
-
-					this.finish();
-					this.emit( 'revoke-timeout', {} );
-				}, this.revokeTimeout );
+				this.startRevokeTimer( openId );
 				break;
 
 			case 'revoked':
@@ -975,6 +995,20 @@ export class GrantFlow {
 				this.emit( 'revoke_error', { code: data.code || '', message: data.message || '' } );
 				break;
 		}
+	}
+
+	startRevokeTimer( openId ) {
+		clearTimeout( this.revokeTimer );
+		this.revokeCompleted = false;
+
+		this.revokeTimer = setTimeout( () => {
+			if ( this.revokeCompleted || openId !== this.openId ) {
+				return;
+			}
+
+			this.finish();
+			this.emit( 'revoke-timeout', {} );
+		}, this.revokeTimeout );
 	}
 
 	/**
@@ -994,6 +1028,12 @@ export class GrantFlow {
 	 * and accept no more replies until open() is called again.
 	 */
 	cancel() {
+		// A tab opened from this attempt's link can still reply, and a reply
+		// carries no path.
+		if ( this.waitsForFallbackTab() ) {
+			this.abandonedFallback = { origin: this.siteOrigin, base: this.fallbackBase() };
+		}
+
 		this.openId += 1;
 		this.stopWatching();
 		clearTimeout( this.revokeTimer );

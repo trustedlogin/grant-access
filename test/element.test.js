@@ -669,7 +669,7 @@ describe( 'several elements on one page', () => {
 
 			[ one, two ].forEach( ( el, i ) => {
 				expect( el.value ).not.toContain( 'WHICH' );
-				expect( part( el, 'error' ).textContent ).toBe( 'Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Copy the access key shown in the tab and paste it below.' );
+				expect( part( el, 'error' ).textContent ).toBe( 'This field cannot tell which tab sent the reply. Copy the access key shown in the tab and paste it below.' );
 				expect( part( el, 'manual' ).hidden ).toBe( false );
 
 				// Once per attempt, not once per message.
@@ -717,7 +717,7 @@ describe( 'several elements on one page', () => {
 
 			[ one, two ].forEach( ( el ) => {
 				expect( el.value ).toContain( 'KEY-' );
-				expect( part( el, 'error' ).textContent ).toBe( 'Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Check the Users screen on your site and delete the support user if it is still there.' );
+				expect( part( el, 'error' ).textContent ).toBe( 'This field cannot tell which tab sent the reply. Check the Users screen on your site and delete the support user if it is still there.' );
 			} );
 		} );
 	} );

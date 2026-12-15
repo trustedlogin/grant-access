@@ -214,6 +214,18 @@ export class TrustedLoginGrantElement extends BaseElement {
 				revokeTimeout: this._revokeTimeout(),
 				debug:         () => this.debug,
 			} );
+
+			// The address where the site answered, kept from the flow torn
+			// down when the element was last removed.
+			if ( this._learnedSite && this._accessKey ) {
+				this._flow.setSite( this._siteUrl );
+
+				if ( this._flow.siteBase === this._learnedSite.siteBase ) {
+					this._flow.wordpressUrl = this._learnedSite.wordpressUrl;
+				}
+			}
+
+			this._learnedSite = null;
 		}
 
 		if ( ! this._started ) {
@@ -255,6 +267,7 @@ export class TrustedLoginGrantElement extends BaseElement {
 		// move does not close the customer's popup.
 		Promise.resolve().then( () => {
 			if ( ! this.isConnected && this._flow ) {
+				this._learnedSite = this._flow.wordpressUrl ? { siteBase: this._flow.siteBase, wordpressUrl: this._flow.wordpressUrl } : null;
 				this._flow.destroy();
 				this._flow = null;
 

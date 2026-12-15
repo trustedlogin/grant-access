@@ -30,7 +30,7 @@ import '@trustedlogin/grant-access';
 Or with a `<script>` tag, for pages without a build step:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.0/dist/trustedlogin-grant.min.js" integrity="sha384-KZWcFzJm4t6VlQvkBrEAFMQ2j8Qgd3487A3jQAqH5SF9T/1cQ11lvjSnAIyhECxb" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.0/dist/trustedlogin-grant.min.js" integrity="sha384-04DZAK6BBGdogRuIvRsAO3zhm4mRHWCoREA1dA3wNJ+KaI6skpER0ixrprXMXxg7" crossorigin="anonymous" defer></script>
 ```
 
 The script registers the element and sets `window.TrustedLoginGrant` to everything the package exports.
@@ -218,7 +218,7 @@ Error codes:
 | `invalid-url` | The site URL is not an `http://` or `https://` address (a bare host name gets `https://` added first), or it contains the link symbol U+1F517. |
 | `popup-blocked` | The browser blocked the popup. The element shows a link that opens the grant page in a new tab (`detail.url`), and a box to paste the key. |
 | `popup-closed` | The popup closed before the customer's site replied. The element shows the box to paste the key. |
-| `reply-ambiguous` | Two fields on the page had their popups blocked, for two WordPress installs on the same domain (`example.com/one` and `example.com/two`), and a tab replied. A reply does not say which link opened it, so neither field takes it. On a grant, the element shows the box to paste the key. |
+| `reply-ambiguous` | A tab replied, and more than one blocked attempt on this page could have opened it: two fields waiting for two WordPress installs on the same domain (`example.com/one` and `example.com/two`), or one field whose address changed after its link was clicked. A reply does not say which link opened it, so the field does not take it. On a grant, the element shows the box to paste the key. On a revoke, the revoke times out and the key is cleared. |
 | `grant-failed` | The customer's site reported an error. `message` is its text and `clientCode` its code. |
 | `key-missing` | The customer's site reported a grant without a key. |
 | `manual-key-missing` | The customer pressed "Use this key" with the box empty. |
@@ -258,8 +258,8 @@ document.querySelector( 'trustedlogin-grant' ).strings = {
 | `openManuallyRevoke` | `text-open-manually-revoke` | Open revoke-access page in a new tab |
 | `popupClosedEarly` | `text-popup-closed-early` | The window closed before access was granted. If it showed "Page not found", log in to your site in this browser and click Grant Access again. Still not found? Open your WordPress dashboard and enter its address as your site URL. |
 | `popupClosedEarlyRevoke` | `text-popup-closed-early-revoke` | The window closed before access was revoked. Click Revoke Access to try again. |
-| `replyAmbiguous` | `text-reply-ambiguous` | Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Copy the access key shown in the tab and paste it below. |
-| `replyAmbiguousRevoke` | `text-reply-ambiguous-revoke` | Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Check the Users screen on your site and delete the support user if it is still there. |
+| `replyAmbiguous` | `text-reply-ambiguous` | This field cannot tell which tab sent the reply. Copy the access key shown in the tab and paste it below. |
+| `replyAmbiguousRevoke` | `text-reply-ambiguous-revoke` | This field cannot tell which tab sent the reply. Check the Users screen on your site and delete the support user if it is still there. |
 | `keyMissing` | `text-key-missing` | The grant response did not include an access key. Please try again. |
 | `grantFailed` | `text-grant-failed` | Grant failed. Please try again. |
 | `revokeFailed` | `text-revoke-failed` | Revoke failed. Please try again. |
@@ -387,7 +387,7 @@ const flow = new GrantFlow( {
     // 'granted' has detail.key. Others: 'granting', 'grant_error', 'key-missing',
     // 'revoking', 'revoked', 'revoke_error', 'revoke-timeout' (the flow has ended),
     // 'blocked' (detail.url), 'popup-closed' (detail.receivedProgress), 'message',
-    // 'reply-ambiguous' (another flow's popup was blocked too, for another address on this domain).
+    // 'reply-ambiguous' (another blocked attempt, for another address on this domain, could have opened the tab).
   },
 } );
 
