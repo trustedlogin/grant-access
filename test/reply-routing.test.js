@@ -114,10 +114,6 @@ describe( 'a revoke reply no field can place', () => {
 		jest.advanceTimersByTime( 16000 );
 
 		[ one, two ].forEach( ( el, i ) => {
-			// eslint-disable-next-line no-console
-		} );
-
-		[ one, two ].forEach( ( el, i ) => {
 			expect( errors[ i ].map( ( e ) => e.detail.code ) ).toContain( 'revoke-timeout' );
 			expect( el.grantKey ).toBe( '' );
 		} );
@@ -175,7 +171,6 @@ describe( 'an element removed and put back after a grant', () => {
 		clickGrant( el );
 		await flushMicrotasks();
 
-		// eslint-disable-next-line no-console
 
 		expect( opened[ 2 ].url ).toBe( login( SITE, true ) );
 	} );
@@ -235,11 +230,9 @@ describe( 'a folder lookup that finishes after the site replied', () => {
 
 		expect( events ).toContainEqual( { type: 'granted', detail: { key: 'ONE-KEY', expiration: undefined } } );
 
-		// eslint-disable-next-line no-console
 
 		flow.open( 'revoke' );
 
-		// eslint-disable-next-line no-console
 
 		expect( win.opened[ 1 ].url ).toBe( at( ROOT + '/one', true ) );
 		flow.destroy();
@@ -268,7 +261,6 @@ describe( 'a late reply from a tab opened for an earlier address', () => {
 
 		reply( { type: 'granted', key: 'ONE-KEY' }, { source: tabOne } );
 
-		// eslint-disable-next-line no-console
 
 		expect( el.grantKey ).not.toBe( 'ONE-KEY' );
 		expect( el.value ).not.toBe( SITE + '/two ' + SEP + ' ONE-KEY' );
@@ -319,7 +311,6 @@ describe( 'a grant tab that replies during a blocked revoke', () => {
 
 		reply( { type: 'granted', key: 'TAB-KEY', expiration: 0 }, { source: oldGrantTab } );
 
-		// eslint-disable-next-line no-console
 
 		expect( el.value ).toBe( SITE + ' ' + SEP + ' PASTED' );
 
@@ -357,16 +348,86 @@ describe( 'a grant tab that replies during a blocked revoke', () => {
 		// key without `revoking` in its URL (tl-client src/assets/trustedlogin.js).
 		reply( { type: 'granted', key: 'KEY', expiration: 0 }, { source: oldGrantTab } );
 
-		// eslint-disable-next-line no-console
 
 		const revokeTab = { closed: false };
 
 		reply( { type: 'revoking' }, { source: revokeTab } );
 		reply( { type: 'revoked' }, { source: revokeTab } );
 
-		// eslint-disable-next-line no-console
 
 		expect( revoked ).toHaveLength( 1 );
 		expect( el.grantKey ).toBe( '' );
+	} );
+} );
+
+describe( 'a tab from another field\'s cancelled attempt', () => {
+	test( 'A\'s blocked grant for /one is cancelled by a stored value, A starts a blocked revoke, B starts a blocked grant for /two: A\'s old tab is not taken by B', () => {
+		mockOpen( { blocked: true } );
+
+		const [ a, b ]  = mountTwo();
+		const errors    = record( b, 'grant-error' );
+
+		typeUrl( a, SITE + '/one' );
+		clickGrant( a );
+
+		// The customer opens A's fallback link: a tab the page has no handle to.
+		const tabOne = { closed: false };
+
+		// The page restores a stored value, which cancels A's grant.
+		a.value = SITE + '/one ' + SEP + ' OLD';
+		clickGrant( a );
+
+		typeUrl( b, SITE + '/two' );
+		clickGrant( b );
+
+		// After a blocked try at an unconfirmed folder, A's revoke opens at the root.
+		expect( opened.map( ( entry ) => entry.url ) ).toEqual( [ login( SITE + '/one' ), login( SITE, true ), login( SITE + '/two' ) ] );
+
+		reply( { type: 'granting' }, { source: tabOne } );
+		reply( { type: 'granted', key: 'ONE-KEY', expiration: 0 }, { source: tabOne } );
+
+		expect( b.value ).not.toContain( 'ONE-KEY' );
+		expect( errors.map( ( e ) => e.detail.code ) ).toEqual( [ 'popup-blocked', 'reply-ambiguous' ] );
+		expect( part( b, 'manual' ).hidden ).toBe( false );
+	} );
+
+	test( 'A\'s blocked grant for /one is reset, then B starts a blocked grant for /two: A\'s old tab is not taken by B', () => {
+		mockOpen( { blocked: true } );
+
+		const [ a, b ] = mountTwo();
+
+		typeUrl( a, SITE + '/one' );
+		clickGrant( a );
+
+		const tabOne = { closed: false };
+
+		a.reset();
+
+		typeUrl( b, SITE + '/two' );
+		clickGrant( b );
+
+		reply( { type: 'granted', key: 'ONE-KEY', expiration: 0 }, { source: tabOne } );
+
+		expect( b.value ).not.toContain( 'ONE-KEY' );
+	} );
+
+	test( 'control: an abandoned revoke tab does not stop B taking its own grant reply', () => {
+		mockOpen( { blocked: true } );
+
+		const [ a, b ] = mountTwo();
+
+		a.value = SITE + '/one ' + SEP + ' OLD';
+		clickGrant( a );
+		a.reset();
+
+		typeUrl( b, SITE + '/two' );
+		clickGrant( b );
+
+		const tabTwo = { closed: false };
+
+		reply( { type: 'granting' }, { source: tabTwo } );
+		reply( { type: 'granted', key: 'TWO-KEY', expiration: 0 }, { source: tabTwo } );
+
+		expect( b.value ).toBe( SITE + '/two ' + SEP + ' TWO-KEY' );
 	} );
 } );

@@ -861,12 +861,20 @@ export class GrantFlow {
 			}
 		}
 
-		const abandoned = this.abandonedFallback;
+		// A tab opened for an attempt that was cancelled, this flow's or
+		// another's, can still send that attempt's reply.
+		for ( const flow of flows ) {
+			const abandoned     = flow.abandonedFallback;
+			const couldHaveSent = abandoned
+				&& ( ! type || repliesFor( abandoned.flowType ).includes( type ) )
+				&& abandoned.origin === this.siteOrigin
+				&& abandoned.base !== this.fallbackBase();
 
-		if ( abandoned && abandoned.origin === this.siteOrigin && abandoned.base !== this.fallbackBase() ) {
-			ambiguousSources.add( source );
+			if ( couldHaveSent ) {
+				ambiguousSources.add( source );
 
-			return 'ambiguous';
+				return 'ambiguous';
+			}
 		}
 
 		this.fallbackSource = source;
@@ -1031,7 +1039,7 @@ export class GrantFlow {
 		// A tab opened from this attempt's link can still reply, and a reply
 		// carries no path.
 		if ( this.waitsForFallbackTab() ) {
-			this.abandonedFallback = { origin: this.siteOrigin, base: this.fallbackBase() };
+			this.abandonedFallback = { origin: this.siteOrigin, base: this.fallbackBase(), flowType: this.flowType };
 		}
 
 		this.openId += 1;

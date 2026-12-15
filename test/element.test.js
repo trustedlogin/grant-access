@@ -692,15 +692,19 @@ describe( 'several elements on one page', () => {
 			expect( two.value ).not.toContain( 'WHICH' );
 		} );
 
-		test( 'a tab for the other field is taken once the first field is done', () => {
+		test( 'after the first field takes a pasted key, a new tab reply still asks the other field for the key', () => {
 			const { one, two } = blockedPair();
 
 			part( one, 'manual-input' ).value = 'PASTED';
 			part( one, 'manual-button' ).click();
 
-			reply( { type: 'granted', key: 'TWO-TAB' }, { source: { closed: false } } );
+			// The first field's tab still shows its key, and the client SDK posts
+			// `granted` again each time that page loads.
+			reply( { type: 'granted', key: 'MAYBE-ONE' }, { source: { closed: false } } );
 
-			expect( two.value ).toBe( SITE + '/two \u{1F517} TWO-TAB' );
+			expect( one.value ).toBe( SITE + '/one \u{1F517} PASTED' );
+			expect( two.value ).not.toContain( 'MAYBE-ONE' );
+			expect( part( two, 'manual' ).hidden ).toBe( false );
 		} );
 
 		test( 'a blocked revoke says to check the Users screen', () => {

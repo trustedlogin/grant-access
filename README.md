@@ -30,7 +30,7 @@ import '@trustedlogin/grant-access';
 Or with a `<script>` tag, for pages without a build step:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.0/dist/trustedlogin-grant.min.js" integrity="sha384-04DZAK6BBGdogRuIvRsAO3zhm4mRHWCoREA1dA3wNJ+KaI6skpER0ixrprXMXxg7" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.1/dist/trustedlogin-grant.min.js" integrity="sha384-9X6Xqb/+cmiotQ8d2FspE6OIGgyTcsnGhJcyKCFtKjZHRUnZzYw9c2BzOFo7vyDe" crossorigin="anonymous" defer></script>
 ```
 
 The script registers the element and sets `window.TrustedLoginGrant` to everything the package exports.
@@ -218,7 +218,7 @@ Error codes:
 | `invalid-url` | The site URL is not an `http://` or `https://` address (a bare host name gets `https://` added first), or it contains the link symbol U+1F517. |
 | `popup-blocked` | The browser blocked the popup. The element shows a link that opens the grant page in a new tab (`detail.url`), and a box to paste the key. |
 | `popup-closed` | The popup closed before the customer's site replied. The element shows the box to paste the key. |
-| `reply-ambiguous` | A tab replied, and more than one blocked attempt on this page could have opened it: two fields waiting for two WordPress installs on the same domain (`example.com/one` and `example.com/two`), or one field whose address changed after its link was clicked. A reply does not say which link opened it, so the field does not take it. On a grant, the element shows the box to paste the key. On a revoke, the revoke times out and the key is cleared. |
+| `reply-ambiguous` | A tab replied, and more than one blocked attempt on this page could have opened it: two fields for two WordPress installs on the same domain (`example.com/one` and `example.com/two`), including a field that has stopped waiting while its tab may still be open, or one field whose address changed after its link was clicked. A reply does not say which link opened it, so the field does not take it. On a grant, the element shows the box to paste the key. On a revoke, the revoke times out and the key is cleared. |
 | `grant-failed` | The customer's site reported an error. `message` is its text and `clientCode` its code. |
 | `key-missing` | The customer's site reported a grant without a key. |
 | `manual-key-missing` | The customer pressed "Use this key" with the box empty. |
