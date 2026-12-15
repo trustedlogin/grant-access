@@ -2,6 +2,10 @@
 
 All notable changes to `@trustedlogin/grant-access`. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.2 on December 14, 2026
+
+- Published from GitHub Actions with provenance, so npm shows which commit and workflow built each file. No code changes.
+
 ## 1.0.1 on December 14, 2026
 
 - Fixed: with two fields on one page for two WordPress installs on the same domain, both with their popups blocked, a reply from a tab one field had stopped waiting for could be stored with the other field's address. The other field now shows the box to paste the key.

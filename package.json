@@ -1,6 +1,6 @@
 {
   "name": "@trustedlogin/grant-access",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "A Grant Access button for any support form. Customers grant TrustedLogin support access to their WordPress site in one click.",
   "keywords": [
     "trustedlogin",
