@@ -308,11 +308,14 @@ The element draws its controls in shadow DOM, so your page's CSS does not change
 
 ### Themes
 
-Three themes, built only from the properties and parts below. Each is one short CSS file: copy it into your stylesheet and change what you like. Every color pair meets WCAG 2.2 AA contrast.
+Three themes, built only from the properties and parts below. Each is one CSS file: copy it into your stylesheet and change what you like.
+
+- **TrustedLogin** looks like the Grant Access field the TrustedLogin Connector adds to Gravity Forms: the same lock, sizes, spacing and colors. It keeps that field's light input border (1.5:1 against white, below the 3:1 WCAG 2.2 AA asks for). Set `--tl-grant-border: #8c8f94` to meet it.
+- **Minimal** and **Dark** meet WCAG 2.2 AA contrast for every color pair.
 
 <table>
   <tr>
-    <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-trustedlogin.png" width="260" alt="TrustedLogin theme: navy Grant Access button, white fields"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/trustedlogin.css"><b>TrustedLogin</b></a></td>
+    <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-trustedlogin.png" width="260" alt="TrustedLogin theme: the TrustedLogin lock beside the site URL field and a navy Grant Access button; once granted, a green ring and check around the lock"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/trustedlogin.css"><b>TrustedLogin</b></a></td>
     <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-minimal.png" width="260" alt="Minimal theme: square corners, ink-colored button, no fills"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/minimal.css"><b>Minimal</b></a></td>
     <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-dark.png" width="260" alt="Dark theme: slate fields, a sky blue button"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/dark.css"><b>Dark</b></a></td>
   </tr>

@@ -162,7 +162,7 @@ try {
 			{ id: 'waiting', tag: 'Waiting for approval' },
 			{ id: 'granted', tag: 'Granted', value: `${ site } 🔗 ${ key }` },
 			{ id: 'blocked', tag: 'Popup blocked' },
-		], { width: 34 } ) } );
+		], { width: 36 } ) } );
 		await page.goto( `${ origin }/states.html` );
 		await page.waitForFunction( () => customElements.get( 'trustedlogin-grant' ) );
 		await type( page, 'ready', site );

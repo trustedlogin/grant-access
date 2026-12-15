@@ -1,67 +1,210 @@
 /*
  * TrustedLogin theme for <trustedlogin-grant>.
  *
- * Navy and sky blue from trustedlogin.com, with its small corners. Spacing
- * sits on a 4px grid: a label is close to its field, and each step down
- * (the status line, the fallback link, the key box) gets more room than the
- * one before. Copy it into your stylesheet and change any value. Every
- * color pair meets WCAG 2.2 AA contrast.
+ * The look of the Grant Access field that the TrustedLogin Connector adds to
+ * Gravity Forms and other form plugins (assets/forms/tl-field.css in
+ * trustedlogin/trustedlogin-connector): a bordered card with the TrustedLogin
+ * lock at the left, a 40px field and button, a ring around the lock that
+ * fills green while the customer approves and stays green once access is
+ * granted. Colors, sizes and spacing are the field's own.
+ *
+ * Text colors meet WCAG 2.2 AA. Two values are kept from the field although
+ * they are below AA: the field border (#d0d5dd, 1.5:1 against white, where
+ * WCAG asks 3:1 for a field's edge) and the disabled button (#bcd1e6; WCAG
+ * does not cover disabled controls). For AA borders, set
+ * --tl-grant-border: #8c8f94.
  */
 trustedlogin-grant {
-	--tl-grant-gap: 0.5rem;
-	--tl-grant-text: #1a202c;
-	--tl-grant-border: #718096;
+	container-type: inline-size;
+	--tl-grant-gap: 6px;
+	--tl-grant-text: #1d2327;
+	--tl-grant-label-weight: 500;
+	--tl-grant-border: #d0d5dd;
 	--tl-grant-radius: 4px;
 	--tl-grant-focus: #1099d6;
-	--tl-grant-input-padding: 0.625rem 0.75rem;
+	--tl-grant-input-padding: 9px 12px;
 	--tl-grant-input-bg: #fff;
-	--tl-grant-input-readonly-bg: #f7fafc;
-	--tl-grant-button-padding: 0.625rem 1rem;
+	--tl-grant-input-readonly-bg: #f5f5f5;
+	--tl-grant-button-padding: 0 20px;
 	--tl-grant-button-bg: #1b2b59;
 	--tl-grant-button-text: #fff;
 	--tl-grant-revoke-bg: #fff;
-	--tl-grant-revoke-text: #b82105;
-	--tl-grant-secondary-bg: #edf2f7;
-	--tl-grant-secondary-text: #1b2b59;
-	--tl-grant-success: #13612e;
-	--tl-grant-error: #b82105;
-	--tl-grant-manual-padding: 1rem;
+	--tl-grant-revoke-text: #c02b0a;
+	--tl-grant-secondary-bg: #f6f7f7;
+	--tl-grant-secondary-text: #2271b1;
+	--tl-grant-success: #1d2327;
+	--tl-grant-error: #9b2c2c;
+	--tl-grant-manual-padding: 16px;
+
+	/* The lock, drawn as the field draws it in each state. */
+	--tl-theme-lock: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 72 72%22%3E%3Ccircle cx=%2236%22 cy=%2236%22 r=%2234%22 fill=%22none%22 stroke=%22%23ddd%22/%3E%3Cg transform=%22translate%2824.138892 17.927138%29%22%3E%3Cpath d=%22M11.8612,0.140625c-4.34515,0-7.88683,3.510095-7.88683,7.816465v6.46771h3.37771v-6.46771c0-2.47007,2.0168-4.46887,4.50912-4.46887c2.4759,0,4.5091,1.9988,4.5091,4.46887v6.46771h3.3777v-6.46771c0-4.30637-3.5253-7.816465-7.8868-7.816465Z%22 fill=%22%231099d6%22/%3E%3Cpath d=%22M11.8611,12.377c-6.31271,0-11.428483.78-11.428483,1.755v12.9679c0,6.2564,7.788433,8.9052,11.428483,8.9052s11.4285-2.6488,11.4285-8.9052v-12.9679c0-.975-5.1158-1.755-11.4285-1.755Z%22 fill=%22%231b2b59%22/%3E%3Cpath d=%22M11.861,15.6602c-3.77124,0-6.96859,2.4863-8.01798,5.8826h2.42671C7.22074,19.414,9.3687,17.919,11.861,17.919c3.3613,0,6.0996,2.7138,6.0996,6.0451c0,3.3314-2.7383,6.0452-6.0996,6.0452-2.4923,0-4.64026-1.495-5.59127-3.6239h-2.42671c1.04939,3.3964,4.24674,5.8827,8.01798,5.8827c4.6239,0,8.3787-3.7213,8.3787-8.304c0-4.5826-3.7548-8.3039-8.3787-8.3039Z%22 fill=%22%23fff%22/%3E%3Cpath d=%22M15.0912,23.5904L10.451,20.9253c-.3608-.2113-.65591-.0325-.65591.3738v1.5925h-9.346115v2.1126h9.329715v1.5925c0,.4063.29511.585.65591.3738l4.6402-2.6651c.3608-.1788.3608-.5038.0164-.715Z%22 fill=%22%23fff%22/%3E%3C/g%3E%3C/svg%3E");
+	--tl-theme-lock-waiting: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 72 72%22%3E%3Cstyle%3E%40keyframes s%7Bfrom%7Bstroke-dashoffset:214%7Dto%7Bstroke-dashoffset:0%7D%7D.a%7Banimation:s 2s linear infinite%7D%40media %28prefers-reduced-motion:reduce%29%7B.a%7Banimation:none%7D%7D%3C/style%3E%3Ccircle cx=%2236%22 cy=%2236%22 r=%2234%22 fill=%22none%22 stroke=%22%23ddd%22/%3E%3Ccircle class=%22a%22 cx=%2236%22 cy=%2236%22 r=%2234%22 fill=%22none%22 stroke=%22%23119a27%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-dasharray=%2235.67 178.33%22 transform=%22rotate%28-90 36 36%29%22/%3E%3Cg transform=%22translate%2824.138892 17.927138%29%22%3E%3Cpath d=%22M11.8612,0.140625c-4.34515,0-7.88683,3.510095-7.88683,7.816465v6.46771h3.37771v-6.46771c0-2.47007,2.0168-4.46887,4.50912-4.46887c2.4759,0,4.5091,1.9988,4.5091,4.46887v6.46771h3.3777v-6.46771c0-4.30637-3.5253-7.816465-7.8868-7.816465Z%22 fill=%22%231099d6%22/%3E%3Cpath d=%22M11.8611,12.377c-6.31271,0-11.428483.78-11.428483,1.755v12.9679c0,6.2564,7.788433,8.9052,11.428483,8.9052s11.4285-2.6488,11.4285-8.9052v-12.9679c0-.975-5.1158-1.755-11.4285-1.755Z%22 fill=%22%231b2b59%22/%3E%3Cpath d=%22M11.861,15.6602c-3.77124,0-6.96859,2.4863-8.01798,5.8826h2.42671C7.22074,19.414,9.3687,17.919,11.861,17.919c3.3613,0,6.0996,2.7138,6.0996,6.0451c0,3.3314-2.7383,6.0452-6.0996,6.0452-2.4923,0-4.64026-1.495-5.59127-3.6239h-2.42671c1.04939,3.3964,4.24674,5.8827,8.01798,5.8827c4.6239,0,8.3787-3.7213,8.3787-8.304c0-4.5826-3.7548-8.3039-8.3787-8.3039Z%22 fill=%22%23fff%22/%3E%3Cpath d=%22M15.0912,23.5904L10.451,20.9253c-.3608-.2113-.65591-.0325-.65591.3738v1.5925h-9.346115v2.1126h9.329715v1.5925c0,.4063.29511.585.65591.3738l4.6402-2.6651c.3608-.1788.3608-.5038.0164-.715Z%22 fill=%22%23fff%22/%3E%3C/g%3E%3C/svg%3E");
+	--tl-theme-lock-granted: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 72 72%22%3E%3Ccircle cx=%2236%22 cy=%2236%22 r=%2234%22 fill=%22none%22 stroke=%22%23119a27%22 stroke-width=%222%22/%3E%3Cg transform=%22translate%2824.138892 17.927138%29%22%3E%3Cpath d=%22M11.8612,0.140625c-4.34515,0-7.88683,3.510095-7.88683,7.816465v6.46771h3.37771v-6.46771c0-2.47007,2.0168-4.46887,4.50912-4.46887c2.4759,0,4.5091,1.9988,4.5091,4.46887v6.46771h3.3777v-6.46771c0-4.30637-3.5253-7.816465-7.8868-7.816465Z%22 fill=%22%231099d6%22/%3E%3Cpath d=%22M11.8611,12.377c-6.31271,0-11.428483.78-11.428483,1.755v12.9679c0,6.2564,7.788433,8.9052,11.428483,8.9052s11.4285-2.6488,11.4285-8.9052v-12.9679c0-.975-5.1158-1.755-11.4285-1.755Z%22 fill=%22%231b2b59%22/%3E%3Cpath d=%22M11.861,15.6602c-3.77124,0-6.96859,2.4863-8.01798,5.8826h2.42671C7.22074,19.414,9.3687,17.919,11.861,17.919c3.3613,0,6.0996,2.7138,6.0996,6.0451c0,3.3314-2.7383,6.0452-6.0996,6.0452-2.4923,0-4.64026-1.495-5.59127-3.6239h-2.42671c1.04939,3.3964,4.24674,5.8827,8.01798,5.8827c4.6239,0,8.3787-3.7213,8.3787-8.304c0-4.5826-3.7548-8.3039-8.3787-8.3039Z%22 fill=%22%23fff%22/%3E%3Cpath d=%22M15.0912,23.5904L10.451,20.9253c-.3608-.2113-.65591-.0325-.65591.3738v1.5925h-9.346115v2.1126h9.329715v1.5925c0,.4063.29511.585.65591.3738l4.6402-2.6651c.3608-.1788.3608-.5038.0164-.715Z%22 fill=%22%23fff%22/%3E%3C/g%3E%3Ccircle cx=%2260%22 cy=%2210%22 r=%2211%22 fill=%22%23fff%22/%3E%3Cg transform=%22translate%2850 0%29 scale%280.588235%29%22%3E%3Cpath d=%22M17 0C7.65 0 0 7.65 0 17C0 26.35 7.65 34 17 34C26.35 34 34 26.35 34 17C34 7.65 26.35 0 17 0ZM14.875 24.225L7.65 17L10.625 14.025L14.875 18.275L23.375 9.775L26.35 12.75L14.875 24.225Z%22 fill=%22%23119a27%22/%3E%3C/g%3E%3C/svg%3E");
 }
 
-/* The same width in every state, so the address field does not jump. */
+/* The card: 24px inside, the lock in a 72px column, 24px before the field. */
+trustedlogin-grant::part(container) {
+	padding: 24px 24px 24px 120px;
+	border: 1px solid #ddd;
+	border-radius: 4px;
+	background: var(--tl-theme-lock) no-repeat 27px 24px / 66px 66px;
+}
+
+trustedlogin-grant[state="granting"]::part(container),
+trustedlogin-grant[state="revoking"]::part(container) {
+	background-image: var(--tl-theme-lock-waiting);
+}
+
+trustedlogin-grant[state="granted"]::part(container) {
+	background-image: var(--tl-theme-lock-granted);
+}
+
+trustedlogin-grant::part(label) {
+	font-size: 14px;
+	line-height: 1.45;
+}
+
+trustedlogin-grant::part(row) {
+	gap: 24px;
+}
+
+/* The button keeps one width in every state, so the field never jumps. */
+trustedlogin-grant::part(input) {
+	flex-basis: 12rem;
+}
+
+trustedlogin-grant::part(input),
+trustedlogin-grant::part(button) {
+	box-sizing: border-box;
+	height: 40px;
+	font-size: 15px;
+	line-height: 1.4;
+}
+
+trustedlogin-grant::part(input):focus-visible {
+	border-color: #1099d6;
+	outline: 2px solid rgb(16 153 214 / 0.2);
+	outline-offset: -1px;
+}
+
+trustedlogin-grant::part(input):read-only {
+	color: #545454;
+}
+
 trustedlogin-grant::part(button) {
 	min-width: 11rem;
+	border-color: #1b2b59;
+	white-space: nowrap;
+	transition: background-color 150ms ease, border-color 150ms ease;
 }
 
-trustedlogin-grant::part(button),
-trustedlogin-grant::part(manual-button) {
-	transition: background-color 0.15s ease;
+trustedlogin-grant:not([state="granted"])::part(button):hover,
+trustedlogin-grant:not([state="granted"])::part(button):focus-visible {
+	background: #122042;
+	border-color: #122042;
 }
 
-trustedlogin-grant:not([state="granted"])::part(button):hover {
-	background: #2c4073;
+trustedlogin-grant::part(button):disabled {
+	opacity: 1;
+	background: #bcd1e6;
+	border-color: #bcd1e6;
+	color: #fff;
 }
 
-trustedlogin-grant::part(status),
-trustedlogin-grant::part(error) {
-	font-size: 0.9375rem;
+trustedlogin-grant[state="granted"]::part(button) {
+	border-color: #c02b0a;
 }
 
+trustedlogin-grant[state="granted"]::part(button):hover {
+	background: #fff5f5;
+	border-color: #9b2c2c;
+	color: #9b2c2c;
+}
+
+/* The field shows this line in its header, in bold. */
+trustedlogin-grant::part(status) {
+	font-size: 15px;
+	font-weight: 700;
+}
+
+/* Messages and the key box use the card's full width, as in the field. */
+trustedlogin-grant::part(error),
+trustedlogin-grant::part(fallback),
 trustedlogin-grant::part(manual) {
-	margin-top: 0.5rem;
-	gap: 0.75rem;
-	background: #f7fafc;
-	border-style: solid;
-	border-color: #cbd5e0;
+	margin-left: -96px;
+	font-size: 14px;
+	line-height: 1.45;
 }
 
-trustedlogin-grant::part(manual-hint) {
-	margin-top: -0.5rem;
-	font-size: 0.9375rem;
-	color: #4a5568;
+trustedlogin-grant::part(error) {
+	margin-top: 10px;
+	padding: 10px 12px;
+	background: #fff5f5;
+	border: 1px solid #fed7d7;
+	border-radius: 4px;
 }
 
 trustedlogin-grant::part(fallback-link) {
-	color: #2b6cb0;
+	display: inline-block;
+	padding: 0.45rem 0.8rem;
+	color: #fff;
+	background: #2b6cb0;
+	border-radius: 4px;
+	text-decoration: none;
+}
+
+trustedlogin-grant::part(fallback-link):hover,
+trustedlogin-grant::part(fallback-link):focus-visible {
+	background: #2c5282;
+	text-decoration: underline;
+}
+
+trustedlogin-grant::part(manual) {
+	margin-top: 10px;
+	gap: 8px;
+	background: #f8f9fa;
+	border: 1px solid #d7dade;
+	border-radius: 4px;
+}
+
+trustedlogin-grant::part(manual-label) {
 	font-weight: 600;
+	color: #1d2327;
+	line-height: 1.4;
+}
+
+trustedlogin-grant::part(manual-hint) {
+	color: #50575e;
+	font-size: 13px;
+}
+
+trustedlogin-grant::part(manual-input) {
+	padding: 8px 12px;
+	border-color: #8c8f94;
+	font: 13px/1.5 SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+	color: #1d2327;
+}
+
+trustedlogin-grant::part(manual-input):focus-visible {
+	border-color: #2271b1;
+	box-shadow: 0 0 0 1px #2271b1;
+	outline: 2px solid transparent;
+}
+
+trustedlogin-grant::part(manual-button) {
+	border-color: #2271b1;
+}
+
+/* Narrow cards drop the lock, so the field keeps its width. */
+@container (max-width: 26rem) {
+	trustedlogin-grant::part(container) {
+		padding-left: 24px;
+		background: none;
+	}
+
+	trustedlogin-grant::part(error),
+	trustedlogin-grant::part(fallback),
+	trustedlogin-grant::part(manual) {
+		margin-left: 0;
+	}
 }
