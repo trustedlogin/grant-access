@@ -1,14 +1,34 @@
+# The package has no runtime dependencies, so every update here is a build or
+# test tool. One grouped pull request per folder each month.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: monthly
+    groups:
+      tools:
+        patterns: [ "*" ]
+    ignore:
+      # test/react.test.js checks React 18 on purpose. React 19 is covered by
+      # the browser tests in e2e/frameworks.
+      - dependency-name: react
+        update-types: [ "version-update:semver-major" ]
+      - dependency-name: react-dom
+        update-types: [ "version-update:semver-major" ]
+
   - package-ecosystem: npm
     directory: /e2e/frameworks
     schedule:
       interval: monthly
+    groups:
+      frameworks:
+        patterns: [ "*" ]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: [ "*" ]
