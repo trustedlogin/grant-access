@@ -30,7 +30,7 @@ import '@trustedlogin/grant-access';
 Or with a `<script>` tag, for pages without a build step:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@0.1.0/dist/trustedlogin-grant.min.js" integrity="sha384-h8AqW4qd9CCIWa1h7VDQwAUuLIj3GQ+PyE9NJTXANqDRaMIxZoKFb8GPzsiKrxqX" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.0/dist/trustedlogin-grant.min.js" integrity="sha384-J4Tr3kN1P26jxZ0dCU7SxwNrwRk68hmosfNccH5FMss8XTU1vrYcqv0DZLSaJe59" crossorigin="anonymous" defer></script>
 ```
 
 The script registers the element and sets `window.TrustedLoginGrant` to everything the package exports.

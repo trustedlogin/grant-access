@@ -2,7 +2,7 @@
 
 All notable changes to `@trustedlogin/grant-access`. Versions follow [Semantic Versioning](https://semver.org).
 
-## 0.1.0 (not released yet)
+## 1.0.0 on December 14, 2026
 
 First release.
 
