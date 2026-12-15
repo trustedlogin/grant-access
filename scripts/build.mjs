@@ -9,11 +9,12 @@
  *
  * Each .js file gets a .js.map source map next to it.
  *
- * `--copy-to <dir>` also copies the <script> file and its source map into
- * <dir>. The connector plugin uses it to ship them.
+ * `--copy-to <dir>` also copies the <script> file, without its source map
+ * and the comment that points to it, into <dir>. The connector plugin uses it
+ * to ship the file.
  */
 import { build } from 'esbuild';
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -67,11 +68,10 @@ if ( -1 !== copyIndex ) {
 
 	const dir = path.resolve( process.cwd(), destination );
 
-	await mkdir( dir, { recursive: true } );
+	const script = ( await readFile( browserFile, 'utf8' ) ).replace( /\n\/\/# sourceMappingURL=\S+\s*$/, '\n' );
 
-	for ( const file of [ browserFile, browserFile + '.map' ] ) {
-		await copyFile( file, path.join( dir, path.basename( file ) ) );
-	}
+	await mkdir( dir, { recursive: true } );
+	await writeFile( path.join( dir, path.basename( browserFile ) ), script );
 }
 
 console.log( `Built ${ pkg.name } ${ pkg.version } into ${ path.relative( process.cwd(), dist ) || 'dist' }` );
