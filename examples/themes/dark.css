@@ -1,0 +1,40 @@
+/*
+ * Dark theme for <trustedlogin-grant>.
+ *
+ * For dark pages: slate fields, a sky blue button with navy text. Copy it into
+ * your stylesheet and change any value. Every color pair meets WCAG 2.2 AA
+ * contrast on a #1a202c background.
+ */
+trustedlogin-grant {
+	color-scheme: dark;
+	--tl-grant-gap: 0.625rem;
+	--tl-grant-text: #edf2f7;
+	--tl-grant-border: #8a99ad;
+	--tl-grant-radius: 8px;
+	--tl-grant-focus: #63c5f0;
+	--tl-grant-input-padding: 0.625rem 0.875rem;
+	--tl-grant-input-bg: #2d3748;
+	--tl-grant-input-readonly-bg: #232b39;
+	--tl-grant-button-padding: 0.625rem 1.125rem;
+	--tl-grant-button-bg: #38bdf8;
+	--tl-grant-button-text: #0a1021;
+	--tl-grant-revoke-bg: transparent;
+	--tl-grant-revoke-text: #fc8181;
+	--tl-grant-secondary-bg: #2d3748;
+	--tl-grant-secondary-text: #edf2f7;
+	--tl-grant-success: #68d391;
+	--tl-grant-error: #fc8181;
+	--tl-grant-manual-padding: 1rem;
+}
+
+trustedlogin-grant:not([state="granted"])::part(button):hover {
+	background: #7dd3fc;
+}
+
+trustedlogin-grant::part(fallback-link) {
+	color: #63c5f0;
+}
+
+trustedlogin-grant::part(manual-hint) {
+	color: #cbd5e0;
+}

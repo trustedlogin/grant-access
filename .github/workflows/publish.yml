@@ -50,7 +50,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Check the README's script tag matches the build
+      - name: Check the script tags match the build
         run: node scripts/sri.mjs --check
 
       # Trusted publishing needs npm 11.5.1 or later.

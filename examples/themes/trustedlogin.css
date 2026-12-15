@@ -1,0 +1,48 @@
+/*
+ * TrustedLogin theme for <trustedlogin-grant>.
+ *
+ * Navy and sky blue from trustedlogin.com. Copy it into your stylesheet and
+ * change any value. Every color pair meets WCAG 2.2 AA contrast.
+ */
+trustedlogin-grant {
+	--tl-grant-gap: 0.625rem;
+	--tl-grant-text: #1a202c;
+	--tl-grant-border: #718096;
+	--tl-grant-radius: 8px;
+	--tl-grant-focus: #1099d6;
+	--tl-grant-input-padding: 0.625rem 0.875rem;
+	--tl-grant-input-bg: #fff;
+	--tl-grant-input-readonly-bg: #f7fafc;
+	--tl-grant-button-padding: 0.625rem 1.125rem;
+	--tl-grant-button-bg: #1b2b59;
+	--tl-grant-button-text: #fff;
+	--tl-grant-revoke-bg: #fff;
+	--tl-grant-revoke-text: #b82105;
+	--tl-grant-secondary-bg: #edf2f7;
+	--tl-grant-secondary-text: #1b2b59;
+	--tl-grant-success: #13612e;
+	--tl-grant-error: #b82105;
+	--tl-grant-manual-padding: 1rem;
+}
+
+trustedlogin-grant::part(button),
+trustedlogin-grant::part(manual-button) {
+	transition: background-color 0.15s ease;
+}
+
+trustedlogin-grant:not([state="granted"])::part(button):hover {
+	background: #2c4073;
+}
+
+trustedlogin-grant::part(manual) {
+	background: #f7fafc;
+}
+
+trustedlogin-grant::part(manual-hint) {
+	color: #4a5568;
+}
+
+trustedlogin-grant::part(fallback-link) {
+	color: #2b6cb0;
+	font-weight: 600;
+}

@@ -47,7 +47,8 @@
     "test": "npm run test:unit && npm run test:types",
     "test:unit": "jest",
     "test:types": "tsc --noEmit --strict --allowJs --lib es2020,dom --module esnext --moduleResolution bundler types/check.ts types/source-check.ts",
-    "test:browser": "node scripts/build.mjs && node e2e/frameworks/build.mjs && playwright test --config e2e/playwright.config.mjs"
+    "test:browser": "node scripts/build.mjs && node e2e/frameworks/build.mjs && playwright test --config e2e/playwright.config.mjs",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "devDependencies": {
     "@babel/core": "8.1.7",

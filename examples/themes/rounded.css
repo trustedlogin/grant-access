@@ -1,0 +1,45 @@
+/*
+ * Rounded theme for <trustedlogin-grant>.
+ *
+ * Soft corners, a tinted field and a navy-to-blue button. Copy it into your
+ * stylesheet and change any value. Every color pair meets WCAG 2.2 AA contrast.
+ */
+trustedlogin-grant {
+	--tl-grant-gap: 0.75rem;
+	--tl-grant-text: #2d3748;
+	--tl-grant-label-weight: 650;
+	--tl-grant-border: #7b889c;
+	--tl-grant-radius: 12px;
+	--tl-grant-focus: #1099d6;
+	--tl-grant-input-padding: 0.75rem 1rem;
+	--tl-grant-input-bg: #f7fafc;
+	--tl-grant-input-readonly-bg: #edf2f7;
+	--tl-grant-button-padding: 0.75rem 1.25rem;
+	--tl-grant-button-bg: linear-gradient(135deg, #2b6cb0, #1b2b59);
+	--tl-grant-button-text: #fff;
+	--tl-grant-revoke-bg: #fff;
+	--tl-grant-revoke-text: #b82105;
+	--tl-grant-secondary-bg: #fff;
+	--tl-grant-secondary-text: #1b2b59;
+	--tl-grant-success: #13612e;
+	--tl-grant-error: #b82105;
+	--tl-grant-manual-padding: 1rem 1.125rem;
+}
+
+trustedlogin-grant:not([state="granted"])::part(button) {
+	box-shadow: 0 1px 2px rgb(27 43 89 / 0.2), 0 6px 16px -4px rgb(43 108 176 / 0.45);
+}
+
+trustedlogin-grant::part(manual) {
+	border-style: solid;
+	background: #f7fafc;
+}
+
+trustedlogin-grant::part(status) {
+	font-weight: 600;
+}
+
+trustedlogin-grant::part(fallback-link) {
+	color: #2b6cb0;
+	font-weight: 600;
+}

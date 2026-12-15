@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Contact support · Grant Access example</title>
+
+	<!-- 1. Load the element. `npm run sri` keeps this tag's version and hash current. -->
+	<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.3/dist/trustedlogin-grant.min.js" integrity="sha384-/UhtaLWwFunyLvUOblz1j7R/RYRP28vjK4pNhz8O4G8kE26qo6090Zw4rO6Vt2H5" crossorigin="anonymous" defer></script>
+
+	<!-- 2. Optional: a theme. Also try themes/rounded.css or themes/dark.css. -->
+	<link rel="stylesheet" href="themes/trustedlogin.css">
+
+	<!-- The rest of the page. Nothing below is needed by the element. -->
+	<style>
+		:root {
+			--navy: #1b2b59;
+			--sky: #1099d6;
+			--ink: #1a202c;
+			--muted: #4a5568;
+			--line: #718096;
+			--soft: #edf2f7;
+			font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+			color: var(--ink);
+		}
+		* { box-sizing: border-box; }
+		body {
+			margin: 0;
+			min-height: 100vh;
+			display: grid;
+			place-items: center;
+			padding: 3rem 1rem;
+			background:
+				radial-gradient(60rem 30rem at 10% -10%, rgb(16 153 214 / 0.14), transparent 60%),
+				radial-gradient(50rem 30rem at 110% 110%, rgb(27 43 89 / 0.12), transparent 60%),
+				#f7fafc;
+		}
+		.card {
+			width: min(100%, 34rem);
+			padding: 2rem;
+			background: #fff;
+			border: 1px solid #e2e8f0;
+			border-radius: 16px;
+			box-shadow: 0 1px 2px rgb(26 32 44 / 0.06), 0 12px 32px -12px rgb(27 43 89 / 0.25);
+		}
+		.brand {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.5rem;
+			font-size: 0.875rem;
+			font-weight: 600;
+			color: var(--navy);
+		}
+		.brand svg { width: 1.5rem; height: 1.5rem; }
+		h1 {
+			margin: 0.75rem 0 0.25rem;
+			font-size: 1.625rem;
+			line-height: 1.2;
+			letter-spacing: -0.01em;
+		}
+		.lede { margin: 0 0 1.5rem; color: var(--muted); }
+		form { display: grid; gap: 1.125rem; }
+		.field { display: grid; gap: 0.375rem; }
+		.field label { font-weight: 600; }
+		.field input,
+		.field textarea {
+			width: 100%;
+			padding: 0.625rem 0.875rem;
+			font: inherit;
+			color: inherit;
+			background: #fff;
+			border: 1px solid var(--line);
+			border-radius: 8px;
+		}
+		.field textarea { resize: vertical; }
+		.field :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+		.access {
+			padding: 1rem;
+			background: var(--soft);
+			border-radius: 12px;
+		}
+		.access p { margin: 0 0 0.75rem; font-size: 0.875rem; color: var(--muted); }
+		.send {
+			justify-self: start;
+			padding: 0.625rem 1.25rem;
+			font: inherit;
+			font-weight: 600;
+			color: #fff;
+			background: var(--navy);
+			border: 0;
+			border-radius: 8px;
+			cursor: pointer;
+		}
+		.send:hover { background: #2c4073; }
+		.send:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+	</style>
+</head>
+<body>
+	<main class="card">
+		<span class="brand">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1b2b59"/><path d="M7 16.5 12 6l5 10.5h-3.2L12 12.4l-1.8 4.1z" fill="#38bdf8"/></svg>
+			Acme Plugins
+		</span>
+		<h1>Contact support</h1>
+		<p class="lede">Tell us what is happening. If you grant access, we can look at your site without asking for a password.</p>
+
+		<form method="post" action="/support">
+			<div class="field">
+				<label for="email">Email</label>
+				<input id="email" name="email" type="email" autocomplete="email" required>
+			</div>
+
+			<div class="field">
+				<label for="message">What is happening?</label>
+				<textarea id="message" name="message" rows="4" required></textarea>
+			</div>
+
+			<div class="access">
+				<p>Optional. You can revoke access at any time.</p>
+
+				<!-- 3. Put the element in your form. It submits its value as "trustedlogin". -->
+				<trustedlogin-grant namespace="your-namespace" name="trustedlogin" vendor="Acme Support"></trustedlogin-grant>
+			</div>
+
+			<button class="send" type="submit">Send message</button>
+		</form>
+	</main>
+
+	<script>
+		// 4. Optional: react to a grant. event.detail.value is what the form submits.
+		document.querySelector( 'trustedlogin-grant' ).addEventListener( 'granted', ( event ) => {
+			console.log( 'Access granted to', event.detail.siteUrl );
+		} );
+	</script>
+</body>
+</html>

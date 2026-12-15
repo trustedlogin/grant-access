@@ -1,6 +1,16 @@
 # @trustedlogin/grant-access
 
+[![npm](https://img.shields.io/npm/v/@trustedlogin/grant-access?color=1b2b59&label=npm)](https://www.npmjs.com/package/@trustedlogin/grant-access)
+[![Tests](https://github.com/trustedlogin/grant-access/actions/workflows/test.yml/badge.svg)](https://github.com/trustedlogin/grant-access/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1099d6)](LICENSE)
+
 A **Grant Access** button for any support form. Your customer types their WordPress site address, clicks the button, approves access in a popup on their own site, and the form gets the access key. Your support team can then log in to the customer's site with [TrustedLogin](https://www.trustedlogin.com) without asking for a password.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/support-form.png" width="520" alt="A support form with an email field, a message box, and a site URL field with a Grant Access button">
+</p>
+
+<p align="center"><sub>From <a href="https://github.com/trustedlogin/grant-access/blob/main/examples/support-form.html"><code>examples/support-form.html</code></a>, a complete page you can open in a browser.</sub></p>
 
 It is a plain JavaScript [custom element](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_custom_elements), `<trustedlogin-grant>`, with no framework and no jQuery. It works in plain HTML, Svelte, React, Vue and any other framework that renders HTML.
 
@@ -43,8 +53,10 @@ Put the element inside your form. It adds a hidden input, so the form submits th
 
 ```html
 <form method="post" action="/support">
-  <label>How can we help? <textarea name="message"></textarea></label>
+  <label>Email <input type="email" name="email" required></label>
+  <label>How can we help? <textarea name="message" required></textarea></label>
 
+  <!-- Submits "https://customer.example 🔗 <access key>" as "trustedlogin". -->
   <trustedlogin-grant namespace="your-namespace" name="trustedlogin" vendor="Acme Support"></trustedlogin-grant>
 
   <button type="submit">Send</button>
@@ -57,6 +69,23 @@ Put the element inside your form. It adds a hidden input, so the form submits th
 </script>
 ```
 
+Your server reads `trustedlogin` like any other field; [The stored value](#the-stored-value) shows how to split it.
+
+## What it looks like
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/states.png" width="520" alt="The element in four states: ready with an address typed, waiting for approval, granted with a Revoke Access button, and popup blocked with a link and a box to paste the key">
+</p>
+
+| State | `state` attribute | What happens |
+|---|---|---|
+| Ready | `idle` | Grant Access turns on once the box holds something that looks like a site address. |
+| Waiting for approval | `granting` | The popup is open on the customer's site. The box and the button wait for the reply. |
+| Granted | `granted` | The box is read-only, the status names your team and the site, and the button becomes Revoke Access. Fires `granted`, then `change`. |
+| Popup blocked | `idle` | A link opens the grant page in a new tab, and a box takes the key by hand. Fires `grant-error` with `code: 'popup-blocked'`. |
+
+Style a state with the attribute, for example `trustedlogin-grant[state="granted"]::part(status) { font-weight: 600; }`. The pictures use the [TrustedLogin theme](#themes).
+
 ## Use it in Svelte
 
 Svelte passes attributes and events to custom elements as they are.
@@ -65,23 +94,25 @@ Svelte passes attributes and events to custom elements as they are.
 <script>
   import '@trustedlogin/grant-access';
 
-  let granted = false;
+  let siteUrl = $state( '' );
 </script>
 
 <form method="post" action="/support">
-  <!-- Svelte 5 -->
+  <!-- Svelte 5. Svelte 4: on:granted={...}, on:revoked={...} and on:grant-error={...} instead. -->
   <trustedlogin-grant
     namespace="your-namespace"
     name="trustedlogin"
-    disabled={false}
-    ongranted={() => ( granted = true )}
-    onrevoked={() => ( granted = false )}
+    vendor="Acme Support"
+    ongranted={( event ) => ( siteUrl = event.detail.siteUrl )}
+    onrevoked={() => ( siteUrl = '' )}
     ongrant-error={( event ) => console.warn( event.detail.code )}
   ></trustedlogin-grant>
 
-  <!-- Svelte 4: on:granted={...}, on:revoked={...} and on:grant-error={...} instead -->
+  {#if siteUrl}
+    <p>Thanks. Our team can now log in to {siteUrl}.</p>
+  {/if}
 
-  <button type="submit" disabled={!granted}>Send</button>
+  <button type="submit">Send</button>
 </form>
 ```
 
@@ -273,7 +304,21 @@ The keys match the Gravity Forms field's translated strings, so a WordPress site
 
 ## Styling
 
-The element draws its controls in shadow DOM, so your page's CSS does not change them by accident. Change them on purpose in two ways.
+The element draws its controls in shadow DOM, so your page's CSS does not change them by accident. Change them on purpose with CSS custom properties and `::part()`, or start from a theme.
+
+### Themes
+
+Three themes, built only from the properties and parts below. Each is one short CSS file: copy it into your stylesheet and change what you like. Every color pair meets WCAG 2.2 AA contrast.
+
+<table>
+  <tr>
+    <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-trustedlogin.png" width="260" alt="TrustedLogin theme: navy Grant Access button, white fields"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/trustedlogin.css"><b>TrustedLogin</b></a></td>
+    <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-rounded.png" width="260" alt="Rounded theme: tinted fields, a navy-to-blue gradient button"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/rounded.css"><b>Rounded</b></a></td>
+    <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-dark.png" width="260" alt="Dark theme: slate fields, a sky blue button"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/dark.css"><b>Dark</b></a></td>
+  </tr>
+</table>
+
+To build your own, change them in two ways.
 
 **CSS custom properties**, set on the element or any parent:
 
@@ -426,9 +471,10 @@ npm run build          # dist/index.js, dist/trustedlogin-grant.min.js, their so
 npm test               # Unit tests (Jest, React 18) and the check of types/index.d.ts against src/
 npx playwright install chromium   # Once: the browser the browser tests launch
 npm run test:browser   # Playwright, Chromium
+npm run screenshots    # Retakes docs/images/*.png from the build and examples/themes
 ```
 
-To release a version: update `version` in `package.json` and `CHANGELOG.md`, run `npm run build && npm run sri` to put the new version and hash in the `<script>` tag above, commit, then push a tag such as `v0.2.0`. GitHub Actions tests and publishes it to npm with provenance.
+To release a version: update `version` in `package.json` and `CHANGELOG.md`, run `npm run build && npm run sri` to put the new version and hash in the `<script>` tags in this README and `examples/support-form.html`, commit, then push a tag such as `v0.2.0`. GitHub Actions tests and publishes it to npm with provenance.
 
 ## License
 
