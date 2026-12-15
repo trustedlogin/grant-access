@@ -340,6 +340,14 @@ export class TrustedLoginGrantElement extends BaseElement {
 		this._ui.input.value   = siteUrl;
 		this._hasStoredValue   = '' !== siteUrl;
 
+		// A key box left by an ended attempt takes a key for that attempt's
+		// address only, and a stored key needs no box at all.
+		if ( this._started && accessKey ) {
+			this._hideManualKeyEntry();
+		} else if ( this._started ) {
+			this._retireManualKeyEntry();
+		}
+
 		if ( accessKey && this._flow ) {
 			this._flow.setSite( siteUrl );
 		}
@@ -836,6 +844,16 @@ export class TrustedLoginGrantElement extends BaseElement {
 			return;
 		}
 
+		// The box takes a key for the address its attempt offered. The
+		// address can change with no input event (autofill, page code).
+		const offeredHere = toSiteBase( raw ) === this._manualSiteBase;
+
+		if ( ! offeredHere ) {
+			this._hideManualKeyEntry();
+
+			return;
+		}
+
 		if ( this._flow ) {
 			// Stop listening to a blocked attempt's tab, so a late reply
 			// cannot replace this key. The site stays set for a revoke, at
@@ -867,7 +885,16 @@ export class TrustedLoginGrantElement extends BaseElement {
 
 	_showManualKeyEntry() {
 		// The key the box takes is for the address this attempt offered.
-		this._manualSiteBase   = this._flow ? this._flow.siteBase : '';
+		this._manualSiteBase = this._flow ? this._flow.siteBase : '';
+
+		// A late reply for an address the customer has since typed over: a
+		// key pasted here would be stored with the new address.
+		const typedBase = toSiteBase( normalizeSiteUrl( this._ui.input.value ) );
+
+		if ( typedBase !== this._manualSiteBase ) {
+			return;
+		}
+
 		this._ui.manual.hidden = false;
 
 		// Wait a tick: some browsers ignore focus on an element shown in the

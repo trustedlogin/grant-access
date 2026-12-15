@@ -138,6 +138,20 @@ describe( 'WordPress in a subfolder', () => {
 		expect( toSiteBase( 'https://example.com/wp-admins-blog/' ) ).toBe( 'https://example.com/wp-admins-blog' );
 	} );
 
+	// The URL box runs this on every keystroke, so half-typed input must not throw.
+	test.each( [ '', '   ', 'https://', 'http://', 'https:///', 'example', null, undefined ] )( 'toSiteBase( normalizeSiteUrl( %p ) ) is an empty string or an address, and does not throw', ( typed ) => {
+		let base;
+
+		expect( () => {
+			base = toSiteBase( normalizeSiteUrl( typed ) );
+		} ).not.toThrow();
+		expect( typeof base ).toBe( 'string' );
+	} );
+
+	test.each( [ '', 'https://', 'http://' ] )( 'toSiteBase( %p ) is an empty string', ( typed ) => {
+		expect( toSiteBase( typed ) ).toBe( '' );
+	} );
+
 	test( 'buildAccessUrl uses the WordPress address when given', () => {
 		expect( buildAccessUrl( {
 			siteUrl:      'https://example.com/blog/',

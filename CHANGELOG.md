@@ -2,6 +2,13 @@
 
 All notable changes to `@trustedlogin/grant-access`. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.4 on December 15, 2026
+
+- Fixed: with the popup blocked, a tab opened for one address that replied after its attempt ended (the address was edited, `reset()` was called, the field left the page, or Grant Access was clicked again) could have its key saved with a different address on the same domain. Each tab now stays with the address its link opened.
+- Fixed: after the site address was edited, a late error from the old address's tab showed the box to paste a key again, so a key for the old address could be saved with the new one.
+- Fixed: setting `value` to a different address left the box to paste a key for the old address on screen. Setting a value with a key now hides the box.
+- Fixed: when the site address changed without the customer typing (autofill or page code), a key pasted into the box could be saved with the new address. The box now takes a key only for the address it was shown for.
+
 ## 1.0.3 on December 14, 2026
 
 - Fixed: when the popup was blocked and the customer edited or cleared the site address while the grant tab was open, the key could be saved with the wrong address, or Revoke Access could fail. The key is now saved with the address its tab was opened for, and that address shows in the box.

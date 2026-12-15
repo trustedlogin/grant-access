@@ -65,6 +65,10 @@ const flows = new Set();
 // so a later message from one cannot go to whichever flow is left waiting.
 const ambiguousSources = new WeakSet();
 
+// Each fallback tab a flow took, with the address its link opened. The tab
+// keeps that address after the claim ends with its attempt.
+const claimedSources = new WeakMap();
+
 /**
  * Fallback links offered by attempts that ended before any tab replied:
  * cancelled, replaced by the next click, or torn down with their flow. A tab
@@ -896,6 +900,13 @@ export class GrantFlow {
 			return 'other';
 		}
 
+		// A tab an ended attempt took was opened for that attempt's address.
+		const claimedFor = claimedSources.get( source );
+
+		if ( undefined !== claimedFor && claimedFor !== this.fallbackBase() ) {
+			return 'other';
+		}
+
 		if ( ambiguousSources.has( source ) ) {
 			return 'ambiguous';
 		}
@@ -929,6 +940,7 @@ export class GrantFlow {
 		}
 
 		this.fallbackSource = source;
+		claimedSources.set( source, this.fallbackBase() );
 
 		return 'mine';
 	}

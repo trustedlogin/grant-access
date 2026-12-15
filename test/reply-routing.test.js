@@ -637,3 +637,320 @@ describe( 'a key pasted after the address changed', () => {
 		expect( el.value ).toBe( '' );
 	} );
 } );
+
+describe( 'a fallback tab that replied before its attempt ended', () => {
+	test( 'cancel(): blocked /one, its tab sends granting, address changed to /two, blocked again: the /one tab\'s key is not stored with /two', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+
+		// The customer opens the /one link; that tab starts the grant.
+		const tabOne = { closed: false };
+
+		reply( { type: 'granting' }, { source: tabOne } );
+
+		typeUrl( el, SITE + '/two' );
+		clickGrant( el );
+
+		expect( opened.map( ( entry ) => entry.url ) ).toEqual( [ login( SITE + '/one' ), login( SITE + '/two' ) ] );
+
+		reply( { type: 'granted', key: 'ONE-KEY', expiration: 0 }, { source: tabOne } );
+
+		expect( el.value ).not.toContain( 'ONE-KEY' );
+
+		// The /two tab is still taken.
+		const tabTwo = { closed: false };
+
+		reply( { type: 'granting' }, { source: tabTwo } );
+		reply( { type: 'granted', key: 'TWO-KEY', expiration: 0 }, { source: tabTwo } );
+
+		expect( el.value ).toBe( SITE + '/two ' + SEP + ' TWO-KEY' );
+	} );
+
+	test( 'cancel() through reset(): A\'s /one tab sends granting, A is reset, B waits at /two: B does not take the /one tab\'s key, and still takes its own tab', () => {
+		mockOpen( { blocked: true } );
+
+		const [ a, b ] = mountTwo();
+
+		typeUrl( a, SITE + '/one' );
+		clickGrant( a );
+
+		const tabOne = { closed: false };
+
+		reply( { type: 'granting' }, { source: tabOne } );
+
+		a.reset();
+
+		typeUrl( b, SITE + '/two' );
+		clickGrant( b );
+
+		reply( { type: 'granted', key: 'ONE-KEY', expiration: 0 }, { source: tabOne } );
+
+		expect( b.value ).not.toContain( 'ONE-KEY' );
+
+		const tabTwo = { closed: false };
+
+		reply( { type: 'granting' }, { source: tabTwo } );
+		reply( { type: 'granted', key: 'TWO-KEY', expiration: 0 }, { source: tabTwo } );
+
+		expect( b.value ).toBe( SITE + '/two ' + SEP + ' TWO-KEY' );
+	} );
+
+	test( 'destroy(): A\'s /one tab sends granting, A leaves the page, B waits at /two: B does not take the /one tab\'s key', async () => {
+		mockOpen( { blocked: true } );
+
+		const [ a, b ] = mountTwo();
+
+		typeUrl( a, SITE + '/one' );
+		clickGrant( a );
+
+		const tabOne = { closed: false };
+
+		reply( { type: 'granting' }, { source: tabOne } );
+
+		a.closest( 'form' ).remove();
+		await flushMicrotasks();
+
+		typeUrl( b, SITE + '/two' );
+		clickGrant( b );
+
+		reply( { type: 'granted', key: 'ONE-KEY', expiration: 0 }, { source: tabOne } );
+
+		expect( b.value ).not.toContain( 'ONE-KEY' );
+	} );
+
+	test( 'open(): the /one tab reports grant_error, the customer types /two and clicks again, then retries in the /one tab: its key is not stored with /two', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+
+		const tabOne = { closed: false };
+
+		reply( { type: 'granting' }, { source: tabOne } );
+		reply( { type: 'grant_error', message: 'nope' }, { source: tabOne } );
+
+		// The attempt has ended, so setSite() cancels nothing; open() ends the claim.
+		typeUrl( el, SITE + '/two' );
+		clickGrant( el );
+
+		expect( opened.map( ( entry ) => entry.url ) ).toEqual( [ login( SITE + '/one' ), login( SITE + '/two' ) ] );
+
+		reply( { type: 'granting' }, { source: tabOne } );
+		reply( { type: 'granted', key: 'ONE-KEY', expiration: 0 }, { source: tabOne } );
+
+		expect( el.value ).not.toContain( 'ONE-KEY' );
+	} );
+
+	test( 'a revoke tab that replied before its attempt ended does not clear another field\'s key', () => {
+		mockOpen( { blocked: true } );
+
+		const [ a, b ] = mountTwo();
+		const revoked  = record( b, 'revoked' );
+
+		a.value = SITE + '/one ' + SEP + ' KEY-ONE';
+		clickGrant( a );
+
+		const revokeOne = { closed: false };
+
+		reply( { type: 'revoking' }, { source: revokeOne } );
+
+		a.reset();
+
+		b.value = SITE + '/two ' + SEP + ' KEY-TWO';
+		clickGrant( b );
+
+		reply( { type: 'revoked' }, { source: revokeOne } );
+
+		expect( revoked ).toHaveLength( 0 );
+		expect( b.grantKey ).toBe( 'KEY-TWO' );
+	} );
+
+	test( 'control: the same tab is still taken by a new attempt at the same address', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE );
+		clickGrant( el );
+
+		const tab = { closed: false };
+
+		reply( { type: 'granting' }, { source: tab } );
+
+		el.reset();
+		typeUrl( el, SITE );
+		clickGrant( el );
+
+		reply( { type: 'granted', key: 'KEY', expiration: 0 }, { source: tab } );
+
+		expect( el.value ).toBe( SITE + ' ' + SEP + ' KEY' );
+	} );
+} );
+
+describe( 'a late reply after the address was typed over', () => {
+	test.each( [
+		[ 'grant_error', { type: 'grant_error', message: 'nope' } ],
+		[ 'granted with no key (key-missing)', { type: 'granted' } ],
+	] )( 'blocked /one, address edited to /two, then the /one tab sends %s: no key box, so the /one key is not stored with /two', ( _label, data ) => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+		typeUrl( el, SITE + '/two' );
+
+		expect( part( el, 'manual' ).hidden ).toBe( true );
+
+		reply( data, { source: { closed: false } } );
+
+		expect( part( el, 'manual' ).hidden ).toBe( true );
+
+		part( el, 'manual-input' ).value = 'ONE-KEY';
+		part( el, 'manual-button' ).click();
+
+		expect( el.value ).toBe( '' );
+	} );
+
+	test( 'two blocked fields for /one and /two, /one edited to /shop, then a reply either tab could have sent: the edited field offers no key box', () => {
+		mockOpen( { blocked: true } );
+
+		const [ a, b ] = mountTwo();
+
+		typeUrl( a, SITE + '/one' );
+		clickGrant( a );
+		typeUrl( b, SITE + '/two' );
+		clickGrant( b );
+		typeUrl( a, SITE + '/shop' );
+
+		reply( { type: 'granted', key: 'WHICH', expiration: 0 }, { source: { closed: false } } );
+
+		expect( part( a, 'manual' ).hidden ).toBe( true );
+
+		part( a, 'manual-input' ).value = 'ONE-KEY';
+		part( a, 'manual-button' ).click();
+
+		expect( a.value ).toBe( '' );
+
+		// The field whose address did not change still asks for the key.
+		expect( part( b, 'manual' ).hidden ).toBe( false );
+	} );
+
+	test( 'control: with the address unchanged, grant_error offers the key box and the pasted key is stored', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+
+		reply( { type: 'grant_error', message: 'nope' }, { source: { closed: false } } );
+
+		expect( part( el, 'manual' ).hidden ).toBe( false );
+
+		part( el, 'manual-input' ).value = 'ONE-KEY';
+		part( el, 'manual-button' ).click();
+
+		expect( el.value ).toBe( SITE + '/one ' + SEP + ' ONE-KEY' );
+	} );
+} );
+
+describe( 'page code sets value while the key box is shown', () => {
+	test( 'blocked /one ended by grant_error, then value set to /two: the /one key box goes, so its key is not stored with /two', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+		reply( { type: 'grant_error', message: 'nope' }, { source: { closed: false } } );
+
+		expect( part( el, 'manual' ).hidden ).toBe( false );
+
+		el.value = SITE + '/two';
+
+		expect( part( el, 'manual' ).hidden ).toBe( true );
+
+		part( el, 'manual-input' ).value = 'ONE-KEY';
+		part( el, 'manual-button' ).click();
+
+		expect( el.value ).toBe( SITE + '/two' );
+	} );
+
+	test( 'a stored value with a key hides the key box', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+		reply( { type: 'grant_error', message: 'nope' }, { source: { closed: false } } );
+
+		el.value = SITE + '/one ' + SEP + ' STORED-KEY';
+
+		expect( part( el, 'manual' ).hidden ).toBe( true );
+		expect( el.value ).toBe( SITE + '/one ' + SEP + ' STORED-KEY' );
+	} );
+
+	test( 'address changed with no input event (autofill, page code), then a paste: the /one key is not stored with /two', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+
+		expect( part( el, 'manual' ).hidden ).toBe( false );
+
+		part( el, 'input' ).value = SITE + '/two';
+		part( el, 'manual-input' ).value = 'ONE-KEY';
+		part( el, 'manual-button' ).click();
+
+		expect( el.value ).toBe( '' );
+		expect( part( el, 'manual' ).hidden ).toBe( true );
+	} );
+
+	test( 'control: value set to the same address keeps the key box', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+		reply( { type: 'grant_error', message: 'nope' }, { source: { closed: false } } );
+
+		el.value = SITE + '/one';
+
+		expect( part( el, 'manual' ).hidden ).toBe( false );
+
+		part( el, 'manual-input' ).value = 'ONE-KEY';
+		part( el, 'manual-button' ).click();
+
+		expect( el.value ).toBe( SITE + '/one ' + SEP + ' ONE-KEY' );
+	} );
+} );
+
+describe( 'an incomplete address typed while the key box is shown', () => {
+	test.each( [ '', 'https://', 'http://' ] )( 'typing %p retires the key box and disables the button', ( typed ) => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+
+		expect( part( el, 'manual' ).hidden ).toBe( false );
+		expect( part( el, 'button' ).disabled ).toBe( false );
+
+		typeUrl( el, typed );
+
+		expect( part( el, 'manual' ).hidden ).toBe( true );
+		expect( part( el, 'button' ).disabled ).toBe( true );
+	} );
+} );
