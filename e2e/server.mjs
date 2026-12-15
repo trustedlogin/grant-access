@@ -179,12 +179,16 @@ function formPage( query ) {
 	const count = Math.max( 1, Math.min( 3, parseInt( query.get( 'count' ) || '1', 10 ) ) );
 	const extra = /^\d+$/.test( query.get( 'revokeTimeout' ) || '' ) ? ` revoke-timeout="${ query.get( 'revokeTimeout' ) }"` : '';
 
+	// ?ns= and ?vendor= try the element against a real site's namespace.
+	const ns     = /^[A-Za-z0-9_-]{1,64}$/.test( query.get( 'ns' ) || '' ) ? query.get( 'ns' ) : 'acme';
+	const vendor = /^[A-Za-z0-9 .-]{1,64}$/.test( query.get( 'vendor' ) || '' ) ? query.get( 'vendor' ) : 'Acme Support';
+
 	let fields = '';
 
 	for ( let i = 1; i <= count; i++ ) {
 		const name = 1 === count ? 'trustedlogin' : `trustedlogin_${ i }`;
 
-		fields += `<trustedlogin-grant id="grant-${ i }" namespace="acme" name="${ name }" vendor="Acme Support"${ extra }></trustedlogin-grant>\n`;
+		fields += `<trustedlogin-grant id="grant-${ i }" namespace="${ ns }" name="${ name }" vendor="${ vendor }"${ extra }></trustedlogin-grant>\n`;
 	}
 
 	return `<!doctype html>

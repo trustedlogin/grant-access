@@ -92,7 +92,7 @@ test( 'core in its own folder with the REST API blocked: the customer is told wh
 
 	await popup.close();
 
-	await expect( element.locator( '[part="error"]' ) ).toContainText( 'open your WordPress dashboard, copy the address from your browser' );
+	await expect( element.locator( '[part="error"]' ) ).toContainText( 'Open your WordPress dashboard and enter its address as your site URL.' );
 
 	// Pasting a WordPress dashboard address, as the message asks, works.
 	const retry = await grantFrom( page, ORIGINS.noRest + '/wp/wp-admin/admin.php?page=x' );

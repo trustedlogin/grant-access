@@ -383,9 +383,26 @@ describe( 'popup closed early', () => {
 		jest.advanceTimersByTime( 600 );
 
 		expect( errors.map( ( e ) => e.detail.code ) ).toEqual( [ 'popup-closed' ] );
+		expect( part( el, 'error' ).textContent ).toBe( 'The window closed before access was granted. If it showed "Page not found", log in to your site in this browser and click Grant Access again. Still not found? Open your WordPress dashboard and enter its address as your site URL.' );
 		expect( part( el, 'manual' ).hidden ).toBe( false );
 		expect( el.state ).toBe( 'idle' );
 		expect( part( el, 'button' ).disabled ).toBe( false );
+	} );
+
+	test( 'a revoke window closed early says revoke, not grant', () => {
+		jest.useFakeTimers();
+
+		const el = mount();
+
+		el.value = SITE + ' \u{1F517} KEY';
+		clickGrant( el );
+
+		opened[ 0 ].popup.closed = true;
+		jest.advanceTimersByTime( 600 );
+
+		expect( part( el, 'error' ).textContent ).toBe( 'The window closed before access was revoked. Click Revoke Access to try again.' );
+		expect( part( el, 'manual' ).hidden ).toBe( true );
+		expect( el.grantKey ).toBe( 'KEY' );
 	} );
 
 	test( 'is quiet when the popup closes after reporting progress', () => {

@@ -745,7 +745,7 @@ export class TrustedLoginGrantElement extends BaseElement {
 
 			case 'popup-closed':
 				if ( ! detail.receivedProgress ) {
-					this._showError( 'popup-closed', this.text( 'popupClosedEarly' ) );
+					this._showError( 'popup-closed', this.text( 'revoke' === detail.type ? 'popupClosedEarlyRevoke' : 'popupClosedEarly' ) );
 				}
 
 				// The grant may have finished before the window closed, even

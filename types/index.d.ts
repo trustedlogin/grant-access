@@ -27,6 +27,7 @@ export type GrantStrings = {
 	popupBlockedRevoke: string;
 	openManuallyRevoke: string;
 	popupClosedEarly: string;
+	popupClosedEarlyRevoke: string;
 	replyAmbiguous: string;
 	replyAmbiguousRevoke: string;
 	keyMissing: string;

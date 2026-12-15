@@ -30,7 +30,7 @@ import '@trustedlogin/grant-access';
 Or with a `<script>` tag, for pages without a build step:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.0/dist/trustedlogin-grant.min.js" integrity="sha384-k0kF9jucUMG1d0H1xwMnskfRzw+BUN9r++QduoUf7uulXocyk0QwRPmvI+z088N+" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.0/dist/trustedlogin-grant.min.js" integrity="sha384-KZWcFzJm4t6VlQvkBrEAFMQ2j8Qgd3487A3jQAqH5SF9T/1cQ11lvjSnAIyhECxb" crossorigin="anonymous" defer></script>
 ```
 
 The script registers the element and sets `window.TrustedLoginGrant` to everything the package exports.
@@ -256,7 +256,8 @@ document.querySelector( 'trustedlogin-grant' ).strings = {
 | `openManually` | `text-open-manually` | Open grant-access page in a new tab |
 | `popupBlockedRevoke` | `text-popup-blocked-revoke` | Your browser blocked the popup. Click the link below to revoke access in a new tab. |
 | `openManuallyRevoke` | `text-open-manually-revoke` | Open revoke-access page in a new tab |
-| `popupClosedEarly` | `text-popup-closed-early` | The window closed before access was granted. If you saw a "Page not found" page, log in to your WordPress site in this browser and try again. If it still shows, open your WordPress dashboard, copy the address from your browser's address bar, and paste it here. |
+| `popupClosedEarly` | `text-popup-closed-early` | The window closed before access was granted. If it showed "Page not found", log in to your site in this browser and click Grant Access again. Still not found? Open your WordPress dashboard and enter its address as your site URL. |
+| `popupClosedEarlyRevoke` | `text-popup-closed-early-revoke` | The window closed before access was revoked. Click Revoke Access to try again. |
 | `replyAmbiguous` | `text-reply-ambiguous` | Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Copy the access key shown in the tab and paste it below. |
 | `replyAmbiguousRevoke` | `text-reply-ambiguous-revoke` | Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Check the Users screen on your site and delete the support user if it is still there. |
 | `keyMissing` | `text-key-missing` | The grant response did not include an access key. Please try again. |
@@ -331,7 +332,7 @@ Some sites keep the WordPress files in their own folder: the site is at `https:/
 
 An address with a path can also be a page on the site, such as `https://example.com/pricing`, and that looks the same as a WordPress folder until the site answers. When the lookup does not confirm the folder and the window gets no reply before it closes (or the popup is blocked), the next try opens at the site root, `https://example.com/wp-login.php`. If that gets no reply either, the try after it goes back under the typed path. Once a window replies, or the customer pastes the key shown in it, the element keeps that address for later tries, revoke included. An address without a path always opens at the site root.
 
-The lookup does not help when the site blocks its REST API to visitors who are not logged in, as some security plugins do. The popup then shows the site's "Page not found" page. When the customer closes it, the element asks them to open their WordPress dashboard and paste its address from the browser's address bar. The element cuts a dashboard address (anything from `/wp-admin` on) back to the WordPress folder, so `https://example.com/wp/wp-admin/index.php` opens `https://example.com/wp/wp-login.php`.
+The lookup does not help when the site blocks its REST API to visitors who are not logged in, as some security plugins do. The popup then shows the site's "Page not found" page. When the customer closes it, the element asks them to open their WordPress dashboard and enter its address as their site URL. The element cuts a dashboard address (anything from `/wp-admin` on) back to the WordPress folder, so `https://example.com/wp/wp-admin/index.php` opens `https://example.com/wp/wp-login.php`.
 
 This cut needs `/wp-admin` in the address. On a site where a security plugin renamed the admin folder, the pasted address keeps the renamed path and the grant window shows "Page not found" again. The customer then needs to type the address of the folder WordPress is in, such as `https://example.com/wp`. Sites that hide `wp-login.php` itself (WPS Hide Login, or the "Rename login page" setting in All In One WP Security) show the grant screen only when the vendor's plugin bundles a TrustedLogin client SDK released after 1.11.0, the customer is already logged in to their site in the same browser, and the element runs on the vendor's website (the host set as `vendor/website` in the SDK). Otherwise the grant window shows "Page not found", whatever address is typed.
 
