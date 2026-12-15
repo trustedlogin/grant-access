@@ -763,9 +763,11 @@ export class TrustedLoginGrantElement extends BaseElement {
 
 		if ( this._flow ) {
 			// Stop listening to a blocked attempt's tab, so a late reply
-			// cannot replace this key. The site stays set for a revoke.
+			// cannot replace this key. The site stays set for a revoke, at
+			// the address the key came from.
 			this._flow.cancel();
 			this._flow.setSite( raw );
+			this._flow.confirmOpenedSite();
 		}
 
 		this._clearError();

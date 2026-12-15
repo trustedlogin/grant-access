@@ -483,6 +483,8 @@ export class GrantFlow {
 		this.siteOrigin       = '';
 		this.siteBase         = '';
 		this.wordpressUrl     = '';
+		this.useRootFallback  = false;
+		this.openedSite       = '';
 		this.openId           = 0;
 		this.popup            = null;
 		this.fallbackSource   = null;
@@ -513,9 +515,12 @@ export class GrantFlow {
 		// only, because a message carries no path.
 		const base = toSiteBase( siteUrl );
 
-		// A new site forgets the WordPress folder found for the old one.
+		// A new site forgets the WordPress folder found for the old one, and
+		// starts again under the path it was given.
 		if ( base !== this.siteBase ) {
-			this.wordpressUrl = '';
+			this.wordpressUrl    = '';
+			this.useRootFallback = false;
+			this.openedSite      = '';
 		}
 
 		this.siteBase   = base;
@@ -531,12 +536,63 @@ export class GrantFlow {
 	 */
 	accessUrl( type = 'grant' ) {
 		return buildAccessUrl( {
-			siteUrl:      this.wordpressUrl || this.siteBase,
+			siteUrl:      this.loginBase(),
 			siteOrigin:   this.siteOrigin,
 			namespace:    this.namespace,
 			openerOrigin: this.win.location.origin,
 			revoke:       'revoke' === type,
 		} );
+	}
+
+	/**
+	 * The address wp-login.php goes under: the WordPress folder when it is
+	 * known, otherwise the address the customer typed, or its origin after a
+	 * window there got no reply.
+	 *
+	 * @return {string} The site base.
+	 */
+	loginBase() {
+		if ( this.wordpressUrl ) {
+			return this.wordpressUrl;
+		}
+
+		return this.useRootFallback ? this.siteOrigin : this.siteBase;
+	}
+
+	/**
+	 * A page address (example.com/pricing) and a WordPress folder
+	 * (example.com/blog) look alike until a lookup or a reply says which it
+	 * is. When a window under the typed path gets no reply, the next try opens
+	 * at the site root, and the one after that under the path again. Does
+	 * nothing for an address without a path, or once the folder is known.
+	 */
+	switchRootFallback() {
+		const hasPath = !! this.siteBase && this.siteBase !== this.siteOrigin;
+
+		if ( ! hasPath || this.wordpressUrl ) {
+			return;
+		}
+
+		this.useRootFallback = ! this.useRootFallback;
+
+		if ( this.useRootFallback ) {
+			this.log( 'No reply from ' + this.siteBase + '; the next try opens at', this.siteOrigin );
+		} else {
+			this.log( 'No reply from', this.siteOrigin, 'either; the next try opens at', this.siteBase );
+		}
+	}
+
+	/**
+	 * Keep the address the last window or fallback link opened, because the
+	 * site answered there. Later tries, revoke included, use it. A reply
+	 * calls this; call it yourself when the customer pastes a key by hand.
+	 * Does nothing once the WordPress folder is known, or after setSite()
+	 * changed the site.
+	 */
+	confirmOpenedSite() {
+		if ( ! this.wordpressUrl && this.openedSite ) {
+			this.wordpressUrl = this.openedSite;
+		}
 	}
 
 	/**
@@ -577,12 +633,16 @@ export class GrantFlow {
 		// Open the grant page at the address the customer typed straight
 		// from the click (a popup opened later is blocked). Most sites are
 		// done here.
-		this.popup = this.win.open( url, this.windowName, popupFeatures( this.win ) ) || null;
+		this.popup      = this.win.open( url, this.windowName, popupFeatures( this.win ) ) || null;
+		this.openedSite = this.loginBase();
 
 		if ( this.popup ) {
 			this.watchPopup( type );
 		} else if ( ! needsLookup ) {
 			this.emit( 'blocked', { url, type } );
+
+			// The next click builds the link at the other address.
+			this.switchRootFallback();
 
 			return 'blocked';
 		}
@@ -628,6 +688,9 @@ export class GrantFlow {
 			this.log( 'The popup was blocked; the fallback link goes to', url, '(' + found.reason + ')' );
 			this.emit( 'blocked', { url, type } );
 
+			// The next click builds the link at the other address.
+			this.switchRootFallback();
+
 			return;
 		}
 
@@ -664,6 +727,11 @@ export class GrantFlow {
 			}
 
 			this.stopWatching();
+
+			if ( ! this.receivedProgress ) {
+				this.switchRootFallback();
+			}
+
 			this.emit( 'popup-closed', { type, receivedProgress: this.receivedProgress } );
 		}, POPUP_CLOSED_POLL_MS );
 	}
@@ -780,6 +848,9 @@ export class GrantFlow {
 		const openId = this.openId;
 
 		this.receivedProgress = true;
+
+		this.confirmOpenedSite();
+
 		this.emit( 'message', { type: data.type } );
 
 		// The callback cancelled or started another attempt.

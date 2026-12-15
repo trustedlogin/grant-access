@@ -101,6 +101,8 @@ export class GrantFlow {
 	readonly wordpressUrl: string;
 	setSite( siteUrl: string ): string;
 	accessUrl( type?: FlowType ): string;
+	/** Keep the address the last window opened, after the customer pastes a key from it. */
+	confirmOpenedSite(): void;
 	open( type?: FlowType ): 'opened' | 'blocked' | 'focused';
 	cancel(): void;
 	destroy(): void;

@@ -14,6 +14,9 @@
  *                                       Bedrock). /wp-login.php is "Page not
  *                                       found"; the REST index names /wp.
  * - NO_REST   http://localhost:<port>   Like SPLIT, with the REST API blocked.
+ * - ROOT_NO_REST http://localhost:<port> WordPress at /, with the REST API
+ *                                       blocked. Any other path is a page, so
+ *                                       /pricing/wp-login.php is "Page not found".
  *
  * CUSTOMER and STRICT serve a WordPress at any path: /blog/wp-login.php works,
  * and /blog/?rest_route=/ says WordPress is at /blog.
@@ -273,6 +276,16 @@ function wordpressAt( role, url ) {
 		};
 	}
 
+	if ( 'rootNoRest' === role ) {
+		return {
+			base:      '',
+			restIndex: url.searchParams.has( 'rest_route' ),
+			loginPage: '/wp-login.php' === path,
+			revoke:    '/revoke' === path,
+			notFound:  path.endsWith( '/wp-login.php' ) && '/wp-login.php' !== path,
+		};
+	}
+
 	return {};
 }
 
@@ -285,7 +298,7 @@ function wordpressAt( role, url ) {
 function sendRestIndex( req, res, role, site ) {
 	const cors = req.headers.origin ? { 'Access-Control-Allow-Origin': req.headers.origin, Vary: 'Origin' } : {};
 
-	if ( 'noRest' === role ) {
+	if ( 'noRest' === role || 'rootNoRest' === role ) {
 		return send( res, 401, 'application/json; charset=utf-8', JSON.stringify( { code: 'rest_cannot_access' } ), cors );
 	}
 
@@ -409,7 +422,7 @@ const listen = ( role, host ) => new Promise( ( resolve, reject ) => {
 // Playwright starts the tests once the form origin answers, so it listens
 // last: every other origin is up before then.
 const servers = await Promise.all(
-	[ 'customer', 'hijacked', 'other', 'strict', 'split', 'noRest', 'challenge' ].map( ( role ) => listen( role, 'localhost' ) )
+	[ 'customer', 'hijacked', 'other', 'strict', 'split', 'noRest', 'challenge', 'rootNoRest' ].map( ( role ) => listen( role, 'localhost' ) )
 );
 
 servers.push( await listen( 'form', '127.0.0.1' ) );

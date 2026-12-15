@@ -404,6 +404,45 @@ describe( 'popup closed early', () => {
 		expect( errors ).toHaveLength( 0 );
 		expect( el.state ).toBe( 'idle' );
 	} );
+
+	const login = ( base, revoke = false ) => `${ base }/wp-login.php?action=trustedlogin&ns=acme&origin=${ encodeURIComponent( OPENER ) }` + ( revoke ? '&revoking=true' : '' );
+
+	test( 'on an address with a path, the next click opens at the site root', () => {
+		jest.useFakeTimers();
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/pricing' );
+		clickGrant( el );
+
+		opened[ 0 ].popup.closed = true;
+		jest.advanceTimersByTime( 600 );
+		clickGrant( el );
+
+		expect( opened.map( ( entry ) => entry.url ) ).toEqual( [ login( SITE + '/pricing' ), login( SITE ) ] );
+	} );
+
+	test( 'a key pasted from a window on a subfolder keeps that folder for the revoke', () => {
+		jest.useFakeTimers();
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/blog' );
+		clickGrant( el );
+
+		// The grant worked, but its reply never arrived; the customer copies the key.
+		opened[ 0 ].popup.closed = true;
+		jest.advanceTimersByTime( 600 );
+
+		part( el, 'manual-input' ).value = 'MANUAL';
+		part( el, 'manual-button' ).click();
+
+		expect( el.value ).toBe( SITE + '/blog \u{1F517} MANUAL' );
+
+		clickGrant( el );
+
+		expect( opened[ 1 ].url ).toBe( login( SITE + '/blog', true ) );
+	} );
 } );
 
 describe( 'manual key entry', () => {

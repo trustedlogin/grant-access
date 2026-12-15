@@ -103,6 +103,44 @@ test( 'core in its own folder with the REST API blocked: the customer is told wh
 	await expect( element ).toHaveAttribute( 'state', 'granted' );
 } );
 
+test( 'a page address on a site with the REST API blocked: the next try opens at the site root, and revoke stays there', async ( { page } ) => {
+	await page.goto( '/' );
+
+	const typed = ORIGINS.rootNoRest + '/pricing';
+	const { element, popup } = await grantFrom( page, typed );
+
+	// /pricing is a page, not a WordPress folder, and the lookup cannot say so.
+	await expect( popup.locator( 'h1' ) ).toHaveText( 'Page not found' );
+	expect( popup.url() ).toBe( `${ typed }/wp-login.php?${ ORIGIN_PARAM }` );
+
+	await popup.close();
+	await expect( element.locator( '[part="error"]' ) ).toContainText( 'Page not found' );
+
+	// Grant again, without changing the address.
+	const [ retry ] = await Promise.all( [
+		page.waitForEvent( 'popup' ),
+		element.locator( 'button[part="button"]' ).click(),
+	] );
+
+	await waitForGrantPage( retry );
+	expect( retry.url() ).toBe( `${ ORIGINS.rootNoRest }/wp-login.php?${ ORIGIN_PARAM }` );
+
+	await clickAndWaitForClose( retry, '#grant' );
+	await expect( element ).toHaveAttribute( 'state', 'granted' );
+	expect( ( await element.evaluate( ( el ) => el.value ) ).startsWith( typed + SEPARATOR + 'KEY-acme-' ) ).toBe( true );
+
+	const [ revokePopup ] = await Promise.all( [
+		page.waitForEvent( 'popup' ),
+		element.locator( 'button[part="button"]' ).click(),
+	] );
+
+	await waitForGrantPage( revokePopup );
+	expect( revokePopup.url() ).toBe( `${ ORIGINS.rootNoRest }/wp-login.php?${ ORIGIN_PARAM }&revoking=true` );
+
+	await clickAndWaitForClose( revokePopup, '#revoke' );
+	await expect( element ).toHaveAttribute( 'state', 'idle' );
+} );
+
 test( 'a site behind a bot check (like a Cloudflare challenge): the customer passes it and the grant still reaches the form', async ( { page } ) => {
 	const consoleLines = [];
 

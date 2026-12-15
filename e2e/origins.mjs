@@ -10,6 +10,7 @@ export const PORTS = {
 	split:    Number( process.env.TL_GRANT_SPLIT_PORT || 4415 ),
 	noRest:   Number( process.env.TL_GRANT_NO_REST_PORT || 4416 ),
 	challenge: Number( process.env.TL_GRANT_CHALLENGE_PORT || 4417 ),
+	rootNoRest: Number( process.env.TL_GRANT_ROOT_NO_REST_PORT || 4418 ),
 };
 
 export const ORIGINS = {
@@ -21,6 +22,7 @@ export const ORIGINS = {
 	split:    `http://localhost:${ PORTS.split }`,
 	noRest:   `http://localhost:${ PORTS.noRest }`,
 	challenge: `http://localhost:${ PORTS.challenge }`,
+	rootNoRest: `http://localhost:${ PORTS.rootNoRest }`,
 };
 
 /**
@@ -35,4 +37,5 @@ export const ALLOWED_REFERER_URLS = {
 	split:    [ ORIGINS.split, ORIGINS.form ],
 	noRest:   [ ORIGINS.noRest, ORIGINS.form ],
 	challenge: [ ORIGINS.challenge, ORIGINS.form ],
+	rootNoRest: [ ORIGINS.rootNoRest, ORIGINS.form ],
 };

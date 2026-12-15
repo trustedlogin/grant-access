@@ -524,6 +524,378 @@ describe( 'GrantFlow folder lookup logging', () => {
 	} );
 } );
 
+describe( 'GrantFlow on an address with a path the lookup cannot confirm', () => {
+	const query = 'action=trustedlogin&ns=acme&origin=https%3A%2F%2Fsupport.vendor.example';
+	const at    = ( base, revoke = false ) => base + '/wp-login.php?' + query + ( revoke ? '&revoking=true' : '' );
+
+	const root    = 'https://example.com';
+	const pricing = 'https://example.com/pricing';
+	const blog    = 'https://example.com/blog';
+
+	const blockedLookup = () => Promise.resolve( { ok: false, status: 403 } );
+	const neverAnswers  = () => new Promise( () => {} );
+	const restIndex     = ( url ) => () => jsonResponse( { url } );
+
+	// Lets the lookup's promise chain finish under fake timers.
+	const flush = async () => {
+		for ( let i = 0; i < 20; i++ ) {
+			await Promise.resolve();
+		}
+	};
+
+	let win;
+	let flow;
+	let events;
+	let typed;
+
+	function setup( { fetch = blockedLookup, blocked = false, discover = true, debug = false } = {} ) {
+		win = {
+			opened:   [],
+			blocked,
+			location: { origin: 'https://support.vendor.example' },
+			screen:   {},
+			addEventListener() {},
+			removeEventListener() {},
+			open( url ) {
+				if ( this.blocked ) {
+					this.opened.push( { url, popup: null } );
+
+					return null;
+				}
+
+				const popup = {
+					closed: false,
+					focus() {},
+					close() {
+						this.closed = true;
+					},
+					location: { replace: jest.fn() },
+				};
+
+				this.opened.push( { url, popup } );
+
+				return popup;
+			},
+		};
+
+		events = [];
+		flow   = new GrantFlow( {
+			namespace: 'acme',
+			window:    win,
+			fetch:     jest.fn( fetch ),
+			discover,
+			debug,
+			onEvent:   ( type, detail ) => events.push( { type, detail } ),
+		} );
+	}
+
+	const urls      = () => win.opened.map( ( entry ) => entry.url );
+	const lastPopup = () => win.opened[ win.opened.length - 1 ].popup;
+
+	// What the element does on each click: set the typed site, then open.
+	async function click( type = 'grant', address = typed ) {
+		typed = address;
+		flow.setSite( address );
+
+		const result = flow.open( type );
+
+		await flush();
+
+		return result;
+	}
+
+	// The customer closes the window without acting, the close watch notices, and they try again.
+	async function closeAndRetry( type = 'grant' ) {
+		lastPopup().closed = true;
+		jest.advanceTimersByTime( 600 );
+
+		return click( type );
+	}
+
+	function reply( data, source = lastPopup() ) {
+		flow.handleMessage( { origin: root, data, source } );
+	}
+
+	beforeEach( () => {
+		jest.useFakeTimers();
+	} );
+
+	afterEach( () => {
+		flow.destroy();
+		jest.useRealTimers();
+	} );
+
+	test( 'a page address opens at the site root on the next try', async () => {
+		setup();
+		await click( 'grant', 'https://example.com/pricing/' );
+
+		expect( urls() ).toEqual( [ at( pricing ) ] );
+
+		await closeAndRetry();
+
+		expect( urls() ).toEqual( [ at( pricing ), at( root ) ] );
+		expect( events ).toContainEqual( { type: 'popup-closed', detail: { type: 'grant', receivedProgress: false } } );
+
+		reply( { type: 'granted', key: 'TL.page', expiration: 0 } );
+
+		expect( events ).toContainEqual( { type: 'granted', detail: { key: 'TL.page', expiration: 0 } } );
+	} );
+
+	test( 'a subfolder site opens under its folder first, then alternates with the root while windows get no reply', async () => {
+		setup();
+		await click( 'grant', blog );
+		await closeAndRetry();
+		await closeAndRetry();
+
+		expect( urls() ).toEqual( [ at( blog ), at( root ), at( blog ) ] );
+	} );
+
+	test( 'after a reply at the site root, revoke windows stay at the root even when closed unanswered', async () => {
+		setup();
+		await click( 'grant', pricing );
+		await closeAndRetry();
+
+		reply( { type: 'granted', key: 'TL.root', expiration: 0 } );
+
+		await click( 'revoke' );
+		await closeAndRetry( 'revoke' );
+
+		expect( urls().slice( 2 ) ).toEqual( [ at( root, true ), at( root, true ) ] );
+		expect( flow.wordpressUrl ).toBe( root );
+
+		// The reply settled the address, so the later tries did not look it up.
+		expect( flow.fetch ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	test( 'a window the site answered does not send the next try to the root', async () => {
+		setup();
+		await click( 'grant', blog );
+		reply( { type: 'granting' } );
+
+		await closeAndRetry();
+
+		expect( urls() ).toEqual( [ at( blog ), at( blog ) ] );
+	} );
+
+	test( 'a folder found by the lookup survives a reply from the grant window', async () => {
+		setup( { fetch: restIndex( 'https://example.com/wp' ) } );
+		await click( 'grant', root );
+
+		expect( lastPopup().location.replace ).toHaveBeenCalledWith( at( 'https://example.com/wp' ) );
+
+		reply( { type: 'granting' } );
+		flow.fetch = jest.fn( blockedLookup );
+		await closeAndRetry();
+
+		expect( urls()[ 1 ] ).toBe( at( 'https://example.com/wp' ) );
+		expect( flow.fetch ).not.toHaveBeenCalled();
+	} );
+
+	test( 'a site root stays at the root', async () => {
+		setup();
+		await click( 'grant', root );
+		await closeAndRetry();
+
+		expect( urls() ).toEqual( [ at( root ), at( root ) ] );
+	} );
+
+	test( 'a close watch left from a window closed just before a new try cannot switch the address twice', async () => {
+		setup();
+		await click( 'grant', pricing );
+
+		// Closed, and Grant clicked again before the 500 ms watch noticed.
+		lastPopup().closed = true;
+		jest.advanceTimersByTime( 100 );
+		await click();
+
+		expect( urls() ).toEqual( [ at( pricing ), at( pricing ) ] );
+
+		// The second window closes unanswered and the page stays quiet for a while.
+		lastPopup().closed = true;
+		jest.advanceTimersByTime( 3000 );
+		await click();
+
+		expect( urls()[ 2 ] ).toBe( at( root ) );
+	} );
+
+	test( 'typing another address starts over under that address', async () => {
+		setup();
+		await click( 'grant', pricing );
+		await closeAndRetry();
+
+		expect( urls()[ 1 ] ).toBe( at( root ) );
+
+		lastPopup().closed = true;
+		jest.advanceTimersByTime( 600 );
+		await click( 'grant', 'https://example.com/contact' );
+
+		expect( urls()[ 2 ] ).toBe( at( 'https://example.com/contact' ) );
+	} );
+
+	test( 'typing another address and then the first one again starts under the first address\'s path', async () => {
+		setup();
+		await click( 'grant', pricing );
+
+		// The window closes unanswered: the root is next for this address.
+		lastPopup().closed = true;
+		jest.advanceTimersByTime( 600 );
+
+		await click( 'grant', 'https://other.example' );
+		lastPopup().closed = true;
+		jest.advanceTimersByTime( 600 );
+
+		await click( 'grant', pricing );
+
+		expect( urls() ).toEqual( [ at( pricing ), at( 'https://other.example' ), at( pricing ) ] );
+	} );
+
+	test( 'a window closed before a slow lookup gives up still opens the next try at the root', async () => {
+		setup( { fetch: neverAnswers } );
+		await click( 'grant', pricing );
+		jest.advanceTimersByTime( 1000 );
+		await flush();
+
+		await closeAndRetry();
+
+		expect( urls()[ 1 ] ).toBe( at( root ) );
+
+		// The first lookup's late answer belongs to the earlier window.
+		jest.advanceTimersByTime( 3000 );
+		await flush();
+
+		expect( win.opened[ 1 ].popup.location.replace ).not.toHaveBeenCalled();
+	} );
+
+	test( 'a page address whose lookup timed out opens at the root on the next try', async () => {
+		setup( { fetch: neverAnswers } );
+		await click( 'grant', pricing );
+		jest.advanceTimersByTime( 3000 );
+		await flush();
+
+		expect( lastPopup().location.replace ).not.toHaveBeenCalled();
+
+		await closeAndRetry();
+
+		expect( urls()[ 1 ] ).toBe( at( root ) );
+	} );
+
+	describe( 'when the popup is blocked', () => {
+		const blockedUrls = () => events.filter( ( event ) => 'blocked' === event.type ).map( ( event ) => event.detail.url );
+
+		test( 'the fallback link on a page address goes to the site root on the next click, then back', async () => {
+			setup( { blocked: true } );
+
+			expect( await click( 'grant', pricing ) ).toBe( 'blocked' );
+			await click();
+			await click();
+
+			expect( blockedUrls() ).toEqual( [ at( pricing ), at( root ), at( pricing ) ] );
+		} );
+
+		test( 'the same happens with the folder lookup turned off', async () => {
+			setup( { blocked: true, discover: false } );
+
+			await click( 'grant', pricing );
+			await click();
+
+			expect( blockedUrls() ).toEqual( [ at( pricing ), at( root ) ] );
+			expect( flow.fetch ).not.toHaveBeenCalled();
+		} );
+
+		test( 'the fallback link goes to the folder the lookup found, and stays there', async () => {
+			setup( { blocked: true, fetch: restIndex( 'https://example.com/wp' ) } );
+
+			await click( 'grant', pricing );
+			await click();
+
+			expect( blockedUrls() ).toEqual( [ at( 'https://example.com/wp' ), at( 'https://example.com/wp' ) ] );
+		} );
+
+		test( 'a reply from the fallback tab keeps the address that link opened', async () => {
+			setup( { blocked: true } );
+			await click( 'grant', pricing );
+
+			// The link opened the typed address, and that tab answered.
+			reply( { type: 'granted', key: 'TL.tab', expiration: 0 }, {} );
+
+			expect( events ).toContainEqual( { type: 'granted', detail: { key: 'TL.tab', expiration: 0 } } );
+
+			win.blocked = false;
+			await click( 'revoke' );
+
+			expect( urls()[ 1 ] ).toBe( at( pricing, true ) );
+		} );
+
+		test( 'a key pasted by hand keeps the address the link opened', async () => {
+			setup( { blocked: true } );
+			await click( 'grant', blog );
+
+			// The element's manual key entry.
+			flow.cancel();
+			flow.setSite( blog );
+			flow.confirmOpenedSite();
+
+			win.blocked = false;
+			await click( 'revoke' );
+
+			expect( urls()[ 1 ] ).toBe( at( blog, true ) );
+		} );
+
+		test( 'a key pasted by hand after the site changed does not keep the old address', async () => {
+			setup( { blocked: true } );
+			await click( 'grant', blog );
+
+			flow.cancel();
+			flow.setSite( pricing );
+			flow.confirmOpenedSite();
+
+			expect( flow.wordpressUrl ).toBe( '' );
+		} );
+	} );
+
+	describe( 'debug log of the switch', () => {
+		let info;
+
+		const switchLines = () => info.mock.calls.map( ( args ) => args.join( ' ' ) ).filter( ( line ) => line.includes( 'the next try opens at' ) );
+
+		beforeEach( () => {
+			info = jest.spyOn( console, 'info' ).mockImplementation( () => {} );
+		} );
+
+		afterEach( () => {
+			info.mockRestore();
+		} );
+
+		test( 'names each direction of the switch for a page address', async () => {
+			setup( { debug: true } );
+			await click( 'grant', pricing );
+			await closeAndRetry();
+			await closeAndRetry();
+
+			expect( switchLines() ).toEqual( [
+				'[trustedlogin-grant] No reply from https://example.com/pricing; the next try opens at https://example.com',
+				'[trustedlogin-grant] No reply from https://example.com either; the next try opens at https://example.com/pricing',
+			] );
+		} );
+
+		test( 'says nothing for a site root', async () => {
+			setup( { debug: true } );
+			await click( 'grant', root );
+			await closeAndRetry();
+
+			expect( switchLines() ).toEqual( [] );
+		} );
+
+		test( 'says nothing once the WordPress folder is known', async () => {
+			setup( { debug: true, fetch: restIndex( pricing ) } );
+			await click( 'grant', pricing );
+			await closeAndRetry();
+
+			expect( switchLines() ).toEqual( [] );
+		} );
+	} );
+} );
+
 describe( 'review fixes', () => {
 	test.each( [
 		[ 'http://[::1]:8080/wp', true ],

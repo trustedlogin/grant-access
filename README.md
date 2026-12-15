@@ -30,7 +30,7 @@ import '@trustedlogin/grant-access';
 Or with a `<script>` tag, for pages without a build step:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@0.1.0/dist/trustedlogin-grant.min.js" integrity="sha384-B1XFidjyu4bGldMUJWB/fACF3y+NY04t5kAG+TadAJiIQp7at2dS8OPNDn3juys3" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@0.1.0/dist/trustedlogin-grant.min.js" integrity="sha384-h8AqW4qd9CCIWa1h7VDQwAUuLIj3GQ+PyE9NJTXANqDRaMIxZoKFb8GPzsiKrxqX" crossorigin="anonymous" defer></script>
 ```
 
 The script registers the element and sets `window.TrustedLoginGrant` to everything the package exports.
@@ -180,7 +180,7 @@ list( $site_url, $access_key ) = array_map( 'trim', explode( "\u{1F517}", $value
 | `form` | | ID of a form the hidden input belongs to, when the element is outside it. |
 | `disabled` | | Turns off the inputs and buttons. `disabled="false"` counts as off. |
 | `revoke-timeout` | `15000` | Milliseconds to wait for the customer's site to confirm a revoke. |
-| `debug` | | Logs dropped messages and the WordPress folder lookup (what it found, or why it failed, and where the popup moved) to the console. It never logs the access key. `debug="false"` counts as off. |
+| `debug` | | Logs dropped messages, the WordPress folder lookup (what it found, or why it failed, and where the popup moved) and which address the next try uses to the console. It never logs the access key. `debug="false"` counts as off. |
 | `text-*` | English | Any label (see [Labels](#labels-and-translation)). |
 | `state` | | Set by the element: `idle`, `granting`, `granted` or `revoking`. Use it in CSS. |
 
@@ -326,7 +326,9 @@ The stored value keeps the address as the customer typed it.
 
 Some sites keep the WordPress files in their own folder: the site is at `https://example.com`, but WordPress is at `https://example.com/wp` (Bedrock and similar setups). There, `https://example.com/wp-login.php` with the element's query shows a "Page not found" page. To handle this, the element opens the popup at the typed address and, at the same time, asks the site's REST API where WordPress is (`/?rest_route=/`, which works with any permalink setting). When the answer is a different folder on the same origin, the element moves the popup there before the customer does anything in it. It remembers the folder until the customer types another site. The request sends no cookies and gives up after 3 seconds.
 
-This does not help when the site blocks its REST API to visitors who are not logged in, as some security plugins do. The popup then shows the site's "Page not found" page. When the customer closes it, the element asks them to open their WordPress dashboard and paste its address from the browser's address bar. The element cuts a dashboard address (anything from `/wp-admin` on) back to the WordPress folder, so `https://example.com/wp/wp-admin/index.php` opens `https://example.com/wp/wp-login.php`.
+An address with a path can also be a page on the site, such as `https://example.com/pricing`, and that looks the same as a WordPress folder until the site answers. When the lookup does not confirm the folder and the window gets no reply before it closes (or the popup is blocked), the next try opens at the site root, `https://example.com/wp-login.php`. If that gets no reply either, the try after it goes back under the typed path. Once a window replies, or the customer pastes the key shown in it, the element keeps that address for later tries, revoke included. An address without a path always opens at the site root.
+
+The lookup does not help when the site blocks its REST API to visitors who are not logged in, as some security plugins do. The popup then shows the site's "Page not found" page. When the customer closes it, the element asks them to open their WordPress dashboard and paste its address from the browser's address bar. The element cuts a dashboard address (anything from `/wp-admin` on) back to the WordPress folder, so `https://example.com/wp/wp-admin/index.php` opens `https://example.com/wp/wp-login.php`.
 
 This cut needs `/wp-admin` in the address. On a site where a security plugin renamed the admin folder, the pasted address keeps the renamed path and the grant window shows "Page not found" again. The customer then needs to type the address of the folder WordPress is in, such as `https://example.com/wp`. Sites that hide `wp-login.php` itself (WPS Hide Login, or the "Rename login page" setting in All In One WP Security) show the grant screen only when the vendor's plugin bundles a TrustedLogin client SDK released after 1.11.0, the customer is already logged in to their site in the same browser, and the element runs on the vendor's website (the host set as `vendor/website` in the SDK). Otherwise the grant window shows "Page not found", whatever address is typed.
 
@@ -400,7 +402,7 @@ flow.cancel();
 flow.destroy();
 ```
 
-`flow.siteBase` is the cleaned-up address the customer typed, and `flow.wordpressUrl` is the WordPress folder the lookup found (empty until it finds one). `toSiteBase( url )`, `discoverSiteUrl( siteBase )` and `lookupSiteUrl( siteBase )` (which also returns `found` and says why it did or did not find a folder; a failed lookup is not saved, so the next `open()` looks again) are exported for your own use. With `debug` on, the flow logs the lookup, its result and where it moved the popup; it never logs the access key.
+`flow.siteBase` is the cleaned-up address the customer typed, and `flow.wordpressUrl` is the WordPress folder: the one the lookup found, or the address whose window replied (empty until then). With neither, an address with a path switches between the typed path and the site root after each window that closes without a reply, as described in [WordPress in a subfolder](#wordpress-in-a-subfolder-or-in-its-own-folder). If your form takes a key the customer pastes by hand, call `flow.confirmOpenedSite()` after `setSite()`, so a later revoke opens at the address the key came from. `toSiteBase( url )`, `discoverSiteUrl( siteBase )` and `lookupSiteUrl( siteBase )` (which also returns `found` and says why it did or did not find a folder; a failed lookup is not saved, so the next `open()` looks again) are exported for your own use. With `debug` on, the flow logs the lookup, its result, where it moved the popup and which address the next try uses; it never logs the access key.
 
 ## Browser support
 
