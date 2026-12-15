@@ -27,6 +27,8 @@ export type GrantStrings = {
 	popupBlockedRevoke: string;
 	openManuallyRevoke: string;
 	popupClosedEarly: string;
+	replyAmbiguous: string;
+	replyAmbiguousRevoke: string;
 	keyMissing: string;
 	grantFailed: string;
 	revokeFailed: string;
@@ -64,7 +66,8 @@ export type GrantFlowEvent =
 	| { type: 'revoke_error'; detail: { code: string; message: string } }
 	| { type: 'revoke-timeout'; detail: Record<string, never> }
 	| { type: 'blocked'; detail: { url: string; type: FlowType } }
-	| { type: 'popup-closed'; detail: { type: FlowType; receivedProgress: boolean } };
+	| { type: 'popup-closed'; detail: { type: FlowType; receivedProgress: boolean } }
+	| { type: 'reply-ambiguous'; detail: { type: FlowType } };
 
 /**
  * The arguments onEvent() receives. Checking the type narrows the detail.
@@ -112,6 +115,7 @@ export type GrantErrorCode =
 	| 'invalid-url'
 	| 'popup-blocked'
 	| 'popup-closed'
+	| 'reply-ambiguous'
 	| 'grant-failed'
 	| 'key-missing'
 	| 'manual-key-missing'

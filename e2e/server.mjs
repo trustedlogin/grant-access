@@ -320,6 +320,10 @@ function send( res, status, type, body, headers = {} ) {
 // allowed so the test page's own inline script runs.
 const STRICT_STYLE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; frame-src *";
 
+// Rejects any string written to innerHTML and the like, with no default
+// policy to convert it.
+const TRUSTED_TYPES_CSP = "require-trusted-types-for 'script'";
+
 function readBody( req ) {
 	return new Promise( ( resolve, reject ) => {
 		let body = '';
@@ -340,7 +344,13 @@ function handler( role ) {
 		try {
 			if ( 'form' === role ) {
 				if ( '/' === url.pathname ) {
-					const headers = url.searchParams.has( 'csp' ) ? { 'Content-Security-Policy': STRICT_STYLE_CSP } : {};
+					let headers = {};
+
+					if ( url.searchParams.has( 'csp' ) ) {
+						headers = { 'Content-Security-Policy': STRICT_STYLE_CSP };
+					} else if ( url.searchParams.has( 'trusted-types' ) ) {
+						headers = { 'Content-Security-Policy': TRUSTED_TYPES_CSP };
+					}
 
 					return send( res, 200, 'text/html; charset=utf-8', formPage( url.searchParams ), headers );
 				}

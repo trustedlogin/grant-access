@@ -57,6 +57,10 @@ export const MESSAGE_TYPES = Object.freeze( /** @type {const} */ ( [
  */
 const flows = new Set();
 
+// Tabs whose reply could have belonged to two flows. They stay unclaimed,
+// so a later message from one cannot go to whichever flow is left waiting.
+const ambiguousSources = new WeakSet();
+
 let flowCount = 0;
 
 // Keeps popup names unique even when two copies of this library are on one page.
@@ -441,6 +445,10 @@ function closeQuietly( popup ) {
  *                   with `url` (with `rel="opener"`) is still accepted.
  * - `popup-closed`  The popup closed before a final reply.
  *                   detail: { type, receivedProgress }
+ * - `reply-ambiguous` A tab replied while another flow's popup was blocked
+ *                   too, for a different address on the same origin. Neither
+ *                   flow takes it; the customer pastes the key the tab shows.
+ *                   detail: { type }
  */
 export class GrantFlow {
 	/**
@@ -480,21 +488,22 @@ export class GrantFlow {
 		// share one window, and their replies could not be told apart.
 		this.windowName = 'TrustedLoginGrant_' + instanceId + '_' + flowCount;
 
-		this.siteOrigin       = '';
-		this.siteBase         = '';
-		this.wordpressUrl     = '';
-		this.useRootFallback  = false;
-		this.openedSite       = '';
-		this.openId           = 0;
-		this.popup            = null;
-		this.fallbackSource   = null;
-		this.flowActive       = false;
-		this.flowType         = 'grant';
-		this.receivedProgress = false;
-		this.revokeCompleted  = false;
-		this.closeWatch       = null;
-		this.revokeTimer      = null;
-		this.destroyed        = false;
+		this.siteOrigin        = '';
+		this.siteBase          = '';
+		this.wordpressUrl      = '';
+		this.useRootFallback   = false;
+		this.openedSite        = '';
+		this.openId            = 0;
+		this.popup             = null;
+		this.fallbackSource    = null;
+		this.flowActive        = false;
+		this.flowType          = 'grant';
+		this.receivedProgress  = false;
+		this.reportedAmbiguous = false;
+		this.revokeCompleted   = false;
+		this.closeWatch        = null;
+		this.revokeTimer       = null;
+		this.destroyed         = false;
 
 		this.handleMessage = this.handleMessage.bind( this );
 		this.win.addEventListener( 'message', this.handleMessage );
@@ -516,8 +525,13 @@ export class GrantFlow {
 		const base = toSiteBase( siteUrl );
 
 		// A new site forgets the WordPress folder found for the old one, and
-		// starts again under the path it was given.
+		// starts again under the path it was given. An attempt for the old
+		// address stops: its reply would be stored under the new one.
 		if ( base !== this.siteBase ) {
+			if ( this.flowActive || this.popup ) {
+				this.cancel();
+			}
+
 			this.wordpressUrl    = '';
 			this.useRootFallback = false;
 			this.openedSite      = '';
@@ -617,9 +631,10 @@ export class GrantFlow {
 			return 'focused';
 		}
 
-		this.flowType         = type;
-		this.receivedProgress = false;
-		this.flowActive       = true;
+		this.flowType          = type;
+		this.receivedProgress  = false;
+		this.reportedAmbiguous = false;
+		this.flowActive        = true;
 		this.fallbackSource   = null;
 		this.openId          += 1;
 
@@ -752,49 +767,90 @@ export class GrantFlow {
 	}
 
 	/**
-	 * Whether a reply from `source` belongs to this flow.
+	 * Whether this flow's popup was blocked and no tab has replied to it yet,
+	 * so a reply from a tab opened with its fallback link is still expected.
+	 *
+	 * @return {boolean}
+	 */
+	waitsForFallbackTab() {
+		return this.flowActive && ! this.popup && ! this.fallbackSource;
+	}
+
+	/**
+	 * The address the fallback link opened: the WordPress folder when the
+	 * lookup found it, otherwise the address the blocked popup was opened at.
+	 *
+	 * @return {string}
+	 */
+	fallbackBase() {
+		return this.wordpressUrl || this.openedSite;
+	}
+
+	/**
+	 * Who a reply from `source` belongs to.
 	 *
 	 * When the popup was blocked, the customer opens the grant page from a
 	 * fallback link. That tab can still reply (`rel="opener"`), but the
 	 * browser gives no handle to it, so a window this flow did not open is
 	 * adopted once, if no other flow already claims it.
 	 *
-	 * Two flows whose popups were both blocked are the limit: the first to
-	 * adopt the window keeps it, and the other refuses it, so the same key is
-	 * never written to two fields.
+	 * Two flows whose popups were both blocked are the limit. For the same
+	 * address, the first to adopt the window keeps it and the other refuses
+	 * it, so the same key is never written to two fields. For two addresses
+	 * on one origin (two WordPress folders), the reply could come from either
+	 * link and says nothing about which, so neither flow takes it.
 	 *
 	 * @param {Window|null|undefined} source The window that sent the reply.
 	 *
-	 * @return {boolean} False when the reply belongs to another flow.
+	 * @return {'mine'|'other'|'ambiguous'} 'ambiguous' when another blocked
+	 *                                      flow on this origin waits for a
+	 *                                      different address.
 	 */
-	ownsReply( source ) {
+	replyOwner( source ) {
 		if ( ! this.flowActive ) {
-			return false;
+			return 'other';
 		}
 
 		if ( this.popup ) {
-			return source === this.popup;
+			return source === this.popup ? 'mine' : 'other';
 		}
 
 		// With no popup handle (the popup was blocked), a reply with no source
 		// can only be checked by its origin.
 		if ( ! source ) {
-			return true;
+			return 'mine';
 		}
 
 		for ( const flow of flows ) {
 			if ( flow !== this && ( flow.popup === source || flow.fallbackSource === source ) ) {
-				return false;
+				return 'other';
 			}
 		}
 
 		if ( this.fallbackSource ) {
-			return this.fallbackSource === source;
+			return this.fallbackSource === source ? 'mine' : 'other';
+		}
+
+		if ( ambiguousSources.has( source ) ) {
+			return 'ambiguous';
+		}
+
+		for ( const flow of flows ) {
+			const rival = flow !== this
+				&& flow.waitsForFallbackTab()
+				&& flow.siteOrigin === this.siteOrigin
+				&& flow.fallbackBase() !== this.fallbackBase();
+
+			if ( rival ) {
+				ambiguousSources.add( source );
+
+				return 'ambiguous';
+			}
 		}
 
 		this.fallbackSource = source;
 
-		return true;
+		return 'mine';
 	}
 
 	log( message, ...args ) {
@@ -839,7 +895,21 @@ export class GrantFlow {
 			return;
 		}
 
-		if ( ! this.ownsReply( event.source ) ) {
+		const owner = this.replyOwner( event.source );
+
+		if ( 'ambiguous' === owner ) {
+			this.log( 'Dropped a message: another field on this page waits for a tab from a different address on', this.siteOrigin );
+
+			// Once per attempt: the tab sends a message at each step.
+			if ( ! this.reportedAmbiguous ) {
+				this.reportedAmbiguous = true;
+				this.emit( 'reply-ambiguous', { type: this.flowType } );
+			}
+
+			return;
+		}
+
+		if ( 'other' === owner ) {
 			this.log( 'Dropped a message from a window this flow did not open' );
 
 			return;

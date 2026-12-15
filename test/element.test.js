@@ -627,6 +627,83 @@ describe( 'several elements on one page', () => {
 
 		expect( [ one.grantKey, two.grantKey ].filter( ( k ) => 'ONE-TAB' === k ) ).toHaveLength( 1 );
 	} );
+
+	describe( 'two blocked elements for two WordPress folders on one domain', () => {
+		function blockedPair() {
+			mockOpen( { blocked: true } );
+
+			const [ one, two ] = mountTwo();
+			const errors       = [ record( one, 'grant-error' ), record( two, 'grant-error' ) ];
+
+			typeUrl( one, SITE + '/one' );
+			clickGrant( one );
+			typeUrl( two, SITE + '/two' );
+			clickGrant( two );
+
+			return { one, two, errors };
+		}
+
+		test( 'a tab reply goes to neither, and both ask for the key', () => {
+			const { one, two, errors } = blockedPair();
+			const tab                  = { closed: false };
+
+			reply( { type: 'granting' }, { source: tab } );
+			reply( { type: 'granted', key: 'WHICH' }, { source: tab } );
+
+			[ one, two ].forEach( ( el, i ) => {
+				expect( el.value ).not.toContain( 'WHICH' );
+				expect( part( el, 'error' ).textContent ).toBe( 'Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Copy the access key shown in the tab and paste it below.' );
+				expect( part( el, 'manual' ).hidden ).toBe( false );
+
+				// Once per attempt, not once per message.
+				expect( errors[ i ].map( ( e ) => e.detail.code ) ).toEqual( [ 'popup-blocked', 'reply-ambiguous' ] );
+			} );
+		} );
+
+		test( 'after one field takes a pasted key, the same tab still does not reach the other', () => {
+			const { one, two } = blockedPair();
+			const tab          = { closed: false };
+
+			reply( { type: 'granting' }, { source: tab } );
+
+			part( one, 'manual-input' ).value = 'PASTED';
+			part( one, 'manual-button' ).click();
+
+			reply( { type: 'granted', key: 'WHICH' }, { source: tab } );
+
+			expect( one.value ).toBe( SITE + '/one \u{1F517} PASTED' );
+			expect( two.value ).not.toContain( 'WHICH' );
+		} );
+
+		test( 'a tab for the other field is taken once the first field is done', () => {
+			const { one, two } = blockedPair();
+
+			part( one, 'manual-input' ).value = 'PASTED';
+			part( one, 'manual-button' ).click();
+
+			reply( { type: 'granted', key: 'TWO-TAB' }, { source: { closed: false } } );
+
+			expect( two.value ).toBe( SITE + '/two \u{1F517} TWO-TAB' );
+		} );
+
+		test( 'a blocked revoke says to check the Users screen', () => {
+			mockOpen( { blocked: true } );
+
+			const [ one, two ] = mountTwo();
+
+			one.value = SITE + '/one \u{1F517} KEY-ONE';
+			two.value = SITE + '/two \u{1F517} KEY-TWO';
+			clickGrant( one );
+			clickGrant( two );
+
+			reply( { type: 'revoked' }, { source: { closed: false } } );
+
+			[ one, two ].forEach( ( el ) => {
+				expect( el.value ).toContain( 'KEY-' );
+				expect( part( el, 'error' ).textContent ).toBe( 'Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Check the Users screen on your site and delete the support user if it is still there.' );
+			} );
+		} );
+	} );
 } );
 
 describe( 'form submission', () => {
@@ -949,6 +1026,33 @@ describe( 'reset()', () => {
 	} );
 } );
 
+describe( 'Trusted Types', () => {
+	test( 'builds its controls on a page that rejects HTML strings', () => {
+		const descriptor = Object.getOwnPropertyDescriptor( ShadowRoot.prototype, 'innerHTML' );
+
+		// What a page with require-trusted-types-for 'script' and no default
+		// policy does with a plain string.
+		Object.defineProperty( ShadowRoot.prototype, 'innerHTML', {
+			configurable: true,
+			get: descriptor.get,
+			set() {
+				throw new TypeError( "This document requires 'TrustedHTML' assignment." );
+			},
+		} );
+
+		try {
+			const el = mount();
+
+			expect( part( el, 'button' ).textContent ).toBe( 'Grant Access' );
+			expect( part( el, 'manual-input' ).placeholder ).toBe( '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' );
+			expect( part( el, 'fallback-link' ).rel ).toBe( 'opener' );
+			expect( el.shadowRoot.querySelector( 'style' ) ).not.toBeNull();
+		} finally {
+			Object.defineProperty( ShadowRoot.prototype, 'innerHTML', descriptor );
+		}
+	} );
+} );
+
 describe( 'styles', () => {
 	test( 'falls back to a <style> element where adoptedStyleSheets is missing', () => {
 		const el = mount();
@@ -1013,6 +1117,29 @@ describe( 'review fixes', () => {
 
 		expect( part( el, 'error' ).hidden ).toBe( false );
 		expect( part( el, 'error' ).textContent ).toBe( 'Please paste the access key before continuing.' );
+	} );
+
+	test( 'clicking the fallback link does not hide a newer blocked notice', () => {
+		jest.useFakeTimers();
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE );
+		clickGrant( el );
+
+		const link = part( el, 'fallback-link' );
+
+		link.addEventListener( 'click', ( event ) => event.preventDefault() );
+		link.click();
+
+		// A second blocked attempt within the 500 ms the link click waits.
+		clickGrant( el );
+		jest.advanceTimersByTime( 600 );
+
+		expect( part( el, 'error' ).hidden ).toBe( false );
+		expect( part( el, 'fallback' ).hidden ).toBe( false );
+		expect( part( el, 'fallback-link' ).getAttribute( 'href' ) ).toBe( opened[ 1 ].url );
 	} );
 
 	test( 'the fallback link click still hides the blocked notice', () => {

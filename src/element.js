@@ -35,13 +35,37 @@ function adoptStyles( root ) {
 
 			root.adoptedStyleSheets = [ sharedSheet ];
 
-			return '';
+			return;
 		} catch ( e ) {
 			// Fall through to a <style> element.
 		}
 	}
 
-	return '<style>' + STYLES + '</style>';
+	const style = document.createElement( 'style' );
+
+	style.textContent = STYLES;
+	root.append( style );
+}
+
+/**
+ * Create an element.
+ *
+ * @param {string}                         tag        The tag name.
+ * @param {Object<string, string|boolean>} [attrs]    Attributes; `true` adds one with no value.
+ * @param {Array<Node>}                    [children] Child nodes.
+ *
+ * @return {HTMLElement}
+ */
+function h( tag, attrs = {}, children = [] ) {
+	const el = document.createElement( tag );
+
+	Object.keys( attrs ).forEach( ( name ) => {
+		el.setAttribute( name, true === attrs[ name ] ? '' : attrs[ name ] );
+	} );
+
+	el.append( ...children );
+
+	return el;
 }
 
 /**
@@ -67,26 +91,35 @@ const UPGRADE_PROPERTIES = [ 'strings', 'value', 'disabled', 'debug', 'name', 'n
 // Access keys are 64 lowercase hex characters in every language.
 const KEY_PLACEHOLDER = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
-const TEMPLATE = `
-<div class="box" part="container">
-	<label part="label" for="site-url"></label>
-	<div class="row" part="row">
-		<input part="input" id="site-url" type="url" inputmode="url" autocomplete="url" spellcheck="false">
-		<button part="button" class="grant" type="button" disabled></button>
-	</div>
-	<p part="status" class="status" role="status" aria-live="polite"></p>
-	<p part="error" class="error" role="alert" hidden></p>
-	<p part="fallback" class="fallback" hidden><a part="fallback-link" target="_blank" rel="opener"></a></p>
-	<div part="manual" class="manual" hidden>
-		<label part="manual-label" for="manual-key"></label>
-		<p part="manual-hint" class="hint" id="manual-hint"></p>
-		<div class="row">
-			<input part="manual-input" id="manual-key" type="text" autocomplete="off" spellcheck="false" aria-describedby="manual-hint" placeholder="${ KEY_PLACEHOLDER }">
-			<button part="manual-button" class="secondary" type="button"></button>
-		</div>
-	</div>
-</div>
-`;
+/**
+ * The element's controls, built with DOM calls rather than an HTML string:
+ * a page that enforces Trusted Types rejects any string written to
+ * innerHTML, even a fixed one.
+ *
+ * @return {HTMLElement}
+ */
+function buildTemplate() {
+	return h( 'div', { class: 'box', part: 'container' }, [
+		h( 'label', { part: 'label', for: 'site-url' } ),
+		h( 'div', { class: 'row', part: 'row' }, [
+			h( 'input', { part: 'input', id: 'site-url', type: 'url', inputmode: 'url', autocomplete: 'url', spellcheck: 'false' } ),
+			h( 'button', { part: 'button', class: 'grant', type: 'button', disabled: true } ),
+		] ),
+		h( 'p', { part: 'status', class: 'status', role: 'status', 'aria-live': 'polite' } ),
+		h( 'p', { part: 'error', class: 'error', role: 'alert', hidden: true } ),
+		h( 'p', { part: 'fallback', class: 'fallback', hidden: true }, [
+			h( 'a', { part: 'fallback-link', target: '_blank', rel: 'opener' } ),
+		] ),
+		h( 'div', { part: 'manual', class: 'manual', hidden: true }, [
+			h( 'label', { part: 'manual-label', for: 'manual-key' } ),
+			h( 'p', { part: 'manual-hint', class: 'hint', id: 'manual-hint' } ),
+			h( 'div', { class: 'row' }, [
+				h( 'input', { part: 'manual-input', id: 'manual-key', type: 'text', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'manual-hint', placeholder: KEY_PLACEHOLDER } ),
+				h( 'button', { part: 'manual-button', class: 'secondary', type: 'button' } ),
+			] ),
+		] ),
+	] );
+}
 
 /**
  * `<trustedlogin-grant>`: a site URL box and a Grant Access button that run
@@ -113,11 +146,13 @@ export class TrustedLoginGrantElement extends BaseElement {
 		this._hidden       = null;
 		this._started      = false;
 		this._errorCode    = '';
+		this._errorCount   = 0;
 		this._fallbackType = 'grant';
 
 		const root = this.attachShadow( { mode: 'open' } );
 
-		root.innerHTML = adoptStyles( root ) + TEMPLATE;
+		adoptStyles( root );
+		root.append( buildTemplate() );
 
 		this._ui = {
 			label:        root.querySelector( '[part="label"]' ),
@@ -146,9 +181,12 @@ export class TrustedLoginGrantElement extends BaseElement {
 
 		this._ui.fallbackLink.addEventListener( 'click', () => {
 			// The new tab still reports back through window.opener; hide the
-			// warning once the customer has acted on it. Leave a newer error.
+			// warning once the customer has acted on it. Leave a newer
+			// error, including a newer blocked notice.
+			const shown = this._errorCount;
+
 			setTimeout( () => {
-				if ( 'popup-blocked' === this._errorCode ) {
+				if ( shown === this._errorCount && 'popup-blocked' === this._errorCode ) {
 					this._clearError();
 				}
 			}, 500 );
@@ -697,6 +735,14 @@ export class TrustedLoginGrantElement extends BaseElement {
 				this._settle();
 				break;
 
+			case 'reply-ambiguous':
+				this._showError( 'reply-ambiguous', this.text( 'revoke' === detail.type ? 'replyAmbiguousRevoke' : 'replyAmbiguous' ) );
+
+				if ( 'grant' === detail.type ) {
+					this._showManualKeyEntry();
+				}
+				break;
+
 			case 'popup-closed':
 				if ( ! detail.receivedProgress ) {
 					this._showError( 'popup-closed', this.text( 'popupClosedEarly' ) );
@@ -805,6 +851,7 @@ export class TrustedLoginGrantElement extends BaseElement {
 
 	_showError( code, message, extra = {} ) {
 		this._errorCode            = code;
+		this._errorCount          += 1;
 		this._ui.error.textContent = message;
 		this._ui.error.hidden      = false;
 

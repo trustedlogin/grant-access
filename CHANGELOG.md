@@ -11,4 +11,5 @@ First release.
 - Works in plain HTML and in React, Svelte, Vue and other frameworks.
 - Finds the WordPress folder when WordPress is installed in a subfolder or in its own folder.
 - On an address with a path that could be a page (`example.com/pricing`), tries the site root next when the window there gets no reply.
+- Works on pages with a strict Content Security Policy, including pages that enforce Trusted Types.
 - Types for TypeScript, and a source map for each built file.

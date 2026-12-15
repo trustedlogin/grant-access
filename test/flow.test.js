@@ -1000,3 +1000,70 @@ describe( 'review fixes', () => {
 		} );
 	} );
 } );
+
+describe( 'GrantFlow when the site changes during an attempt', () => {
+	const ORIGIN = 'https://example.com';
+
+	function setup() {
+		const popups = [];
+		const events = [];
+		const win    = {
+			location: { origin: 'https://support.vendor.example' },
+			screen:   {},
+			addEventListener() {},
+			removeEventListener() {},
+			open() {
+				const popup = {
+					closed: false,
+					focus() {},
+					close() {
+						this.closed = true;
+					},
+				};
+
+				popups.push( popup );
+
+				return popup;
+			},
+		};
+
+		const flow = new GrantFlow( {
+			namespace: 'acme',
+			window:    win,
+			discover:  false,
+			onEvent:   ( type, detail ) => events.push( { type, detail } ),
+		} );
+
+		const reply = ( data ) => flow.handleMessage( { origin: ORIGIN, data, source: popups[ popups.length - 1 ] } );
+
+		return { flow, popups, events, reply };
+	}
+
+	test( 'a reply for the old address is not taken after the site changes', () => {
+		const { flow, popups, events, reply } = setup();
+
+		flow.setSite( ORIGIN + '/one' );
+		flow.open( 'grant' );
+		flow.setSite( ORIGIN + '/two' );
+
+		reply( { type: 'granted', key: 'FROM-ONE' } );
+
+		expect( events.map( ( event ) => event.type ) ).not.toContain( 'granted' );
+		expect( popups[ 0 ].closed ).toBe( true );
+		flow.destroy();
+	} );
+
+	test( 'setting the same address again keeps the attempt', () => {
+		const { flow, popups, events, reply } = setup();
+
+		flow.setSite( ORIGIN + '/one' );
+		flow.open( 'grant' );
+		flow.setSite( ORIGIN + '/one/' );
+
+		reply( { type: 'granted', key: 'FROM-ONE' } );
+
+		expect( events ).toContainEqual( { type: 'granted', detail: { key: 'FROM-ONE', expiration: undefined } } );
+		expect( popups ).toHaveLength( 1 );
+		flow.destroy();
+	} );
+} );

@@ -22,6 +22,8 @@ export const DEFAULT_STRINGS = Object.freeze( {
 	openManually:       'Open grant-access page in a new tab',
 	popupBlockedRevoke: 'Your browser blocked the popup. Click the link below to revoke access in a new tab.',
 	openManuallyRevoke: 'Open revoke-access page in a new tab',
+	replyAmbiguous:     'Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Copy the access key shown in the tab and paste it below.',
+	replyAmbiguousRevoke: 'Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Check the Users screen on your site and delete the support user if it is still there.',
 	popupClosedEarly:   'The window closed before access was granted. If you saw a "Page not found" page, log in to your WordPress site in this browser and try again. If it still shows, open your WordPress dashboard, copy the address from your browser\'s address bar, and paste it here.',
 	keyMissing:         'The grant response did not include an access key. Please try again.',
 	grantFailed:        'Grant failed. Please try again.',

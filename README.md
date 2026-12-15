@@ -30,7 +30,7 @@ import '@trustedlogin/grant-access';
 Or with a `<script>` tag, for pages without a build step:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.0/dist/trustedlogin-grant.min.js" integrity="sha384-J4Tr3kN1P26jxZ0dCU7SxwNrwRk68hmosfNccH5FMss8XTU1vrYcqv0DZLSaJe59" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.0/dist/trustedlogin-grant.min.js" integrity="sha384-k0kF9jucUMG1d0H1xwMnskfRzw+BUN9r++QduoUf7uulXocyk0QwRPmvI+z088N+" crossorigin="anonymous" defer></script>
 ```
 
 The script registers the element and sets `window.TrustedLoginGrant` to everything the package exports.
@@ -218,6 +218,7 @@ Error codes:
 | `invalid-url` | The site URL is not an `http://` or `https://` address (a bare host name gets `https://` added first), or it contains the link symbol U+1F517. |
 | `popup-blocked` | The browser blocked the popup. The element shows a link that opens the grant page in a new tab (`detail.url`), and a box to paste the key. |
 | `popup-closed` | The popup closed before the customer's site replied. The element shows the box to paste the key. |
+| `reply-ambiguous` | Two fields on the page had their popups blocked, for two WordPress installs on the same domain (`example.com/one` and `example.com/two`), and a tab replied. A reply does not say which link opened it, so neither field takes it. On a grant, the element shows the box to paste the key. |
 | `grant-failed` | The customer's site reported an error. `message` is its text and `clientCode` its code. |
 | `key-missing` | The customer's site reported a grant without a key. |
 | `manual-key-missing` | The customer pressed "Use this key" with the box empty. |
@@ -256,6 +257,8 @@ document.querySelector( 'trustedlogin-grant' ).strings = {
 | `popupBlockedRevoke` | `text-popup-blocked-revoke` | Your browser blocked the popup. Click the link below to revoke access in a new tab. |
 | `openManuallyRevoke` | `text-open-manually-revoke` | Open revoke-access page in a new tab |
 | `popupClosedEarly` | `text-popup-closed-early` | The window closed before access was granted. If you saw a "Page not found" page, log in to your WordPress site in this browser and try again. If it still shows, open your WordPress dashboard, copy the address from your browser's address bar, and paste it here. |
+| `replyAmbiguous` | `text-reply-ambiguous` | Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Copy the access key shown in the tab and paste it below. |
+| `replyAmbiguousRevoke` | `text-reply-ambiguous-revoke` | Another field on this page is waiting for a reply too, so this one cannot tell which tab answered. Check the Users screen on your site and delete the support user if it is still there. |
 | `keyMissing` | `text-key-missing` | The grant response did not include an access key. Please try again. |
 | `grantFailed` | `text-grant-failed` | Grant failed. Please try again. |
 | `revokeFailed` | `text-revoke-failed` | Revoke failed. Please try again. |
@@ -304,7 +307,7 @@ trustedlogin-grant {
 | `--tl-grant-error` | #b32d2e |
 | `--tl-grant-manual-padding` | 0.75rem |
 
-The element loads its styles with a constructed stylesheet (`adoptedStyleSheets`), so it works on pages whose Content Security Policy blocks inline `<style>` elements. Older browsers without constructed stylesheets get a `<style>` element instead.
+The element loads its styles with a constructed stylesheet (`adoptedStyleSheets`), so it works on pages whose Content Security Policy blocks inline `<style>` elements. Older browsers without constructed stylesheets get a `<style>` element instead. It builds its controls without HTML strings, so it also works on pages that enforce Trusted Types (`require-trusted-types-for 'script'`) with no policy of their own.
 
 **`::part()`**, for anything else:
 
@@ -382,7 +385,8 @@ const flow = new GrantFlow( {
   onEvent( type, detail ) {
     // 'granted' has detail.key. Others: 'granting', 'grant_error', 'key-missing',
     // 'revoking', 'revoked', 'revoke_error', 'revoke-timeout' (the flow has ended),
-    // 'blocked' (detail.url), 'popup-closed' (detail.receivedProgress), 'message'.
+    // 'blocked' (detail.url), 'popup-closed' (detail.receivedProgress), 'message',
+    // 'reply-ambiguous' (another flow's popup was blocked too, for another address on this domain).
   },
 } );
 
@@ -402,7 +406,7 @@ flow.cancel();
 flow.destroy();
 ```
 
-`flow.siteBase` is the cleaned-up address the customer typed, and `flow.wordpressUrl` is the WordPress folder: the one the lookup found, or the address whose window replied (empty until then). With neither, an address with a path switches between the typed path and the site root after each window that closes without a reply, as described in [WordPress in a subfolder](#wordpress-in-a-subfolder-or-in-its-own-folder). If your form takes a key the customer pastes by hand, call `flow.confirmOpenedSite()` after `setSite()`, so a later revoke opens at the address the key came from. `toSiteBase( url )`, `discoverSiteUrl( siteBase )` and `lookupSiteUrl( siteBase )` (which also returns `found` and says why it did or did not find a folder; a failed lookup is not saved, so the next `open()` looks again) are exported for your own use. With `debug` on, the flow logs the lookup, its result, where it moved the popup and which address the next try uses; it never logs the access key.
+`setSite()` with a different address stops an attempt still running for the old one and closes its popup, so its reply cannot be stored under the new address. Calling it again with the same address keeps the attempt. `flow.siteBase` is the cleaned-up address the customer typed, and `flow.wordpressUrl` is the WordPress folder: the one the lookup found, or the address whose window replied (empty until then). With neither, an address with a path switches between the typed path and the site root after each window that closes without a reply, as described in [WordPress in a subfolder](#wordpress-in-a-subfolder-or-in-its-own-folder). If your form takes a key the customer pastes by hand, call `flow.confirmOpenedSite()` after `setSite()`, so a later revoke opens at the address the key came from. `toSiteBase( url )`, `discoverSiteUrl( siteBase )` and `lookupSiteUrl( siteBase )` (which also returns `found` and says why it did or did not find a folder; a failed lookup is not saved, so the next `open()` looks again) are exported for your own use. With `debug` on, the flow logs the lookup, its result, where it moved the popup and which address the next try uses; it never logs the access key.
 
 ## Browser support
 

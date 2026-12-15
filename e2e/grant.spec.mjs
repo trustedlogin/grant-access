@@ -206,6 +206,41 @@ test( 'a blocked popup offers a link that still completes the grant', async ( { 
 	await tab.close();
 } );
 
+test( 'two blocked fields for two WordPress folders on one domain: a tab reply goes to neither', async ( { page, context } ) => {
+	await page.addInitScript( () => {
+		window.open = () => null;
+	} );
+	await page.goto( '/?count=2' );
+
+	const fields = [ page.locator( '#grant-1' ), page.locator( '#grant-2' ) ];
+
+	for ( const [ i, field ] of fields.entries() ) {
+		await field.locator( 'input[part="input"]' ).fill( `${ ORIGINS.customer }/site-${ i + 1 }` );
+		await field.locator( 'button[part="button"]' ).click();
+		await expect( field.locator( 'a[part="fallback-link"]' ) ).toBeVisible();
+	}
+
+	const [ tab ] = await Promise.all( [
+		context.waitForEvent( 'page' ),
+		fields[ 1 ].locator( 'a[part="fallback-link"]' ).click(),
+	] );
+
+	await tab.waitForLoadState( 'domcontentloaded' );
+	expect( tab.url() ).toContain( `${ ORIGINS.customer }/site-2/wp-login.php` );
+	await tab.locator( '#grant' ).click();
+
+	for ( const field of fields ) {
+		await expect( field.locator( '[part="error"]' ) ).toHaveText( /cannot tell which tab answered/ );
+		await expect( field.locator( '[part="manual"]' ) ).toBeVisible();
+		expect( await field.evaluate( ( el ) => el.grantKey ) ).toBe( '' );
+	}
+
+	const codes = ( await events( page, 'grant-error' ) ).map( ( e ) => e.id + ':' + e.detail.code );
+
+	expect( codes.filter( ( code ) => code.endsWith( 'reply-ambiguous' ) ).sort() ).toEqual( [ 'grant-1:reply-ambiguous', 'grant-2:reply-ambiguous' ] );
+	await tab.close();
+} );
+
 test( 'styles load on a page whose CSP blocks inline styles', async ( { page } ) => {
 	const violations = [];
 
@@ -223,6 +258,43 @@ test( 'styles load on a page whose CSP blocks inline styles', async ( { page } )
 	await expect( button ).toHaveCSS( 'background-color', 'rgb(27, 43, 89)' );
 	expect( await page.locator( '#grant-1' ).evaluate( ( el ) => el.shadowRoot.adoptedStyleSheets.length ) ).toBe( 1 );
 	expect( violations ).toEqual( [] );
+} );
+
+test( 'grants on a page that enforces Trusted Types', async ( { page } ) => {
+	const errors = [];
+
+	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+	page.on( 'console', ( message ) => {
+		if ( /Trusted ?(Types|HTML)|Content Security Policy/i.test( message.text() ) ) {
+			errors.push( message.text() );
+		}
+	} );
+
+	await page.goto( '/?trusted-types=1' );
+	await expect( page.locator( '#grant-1 button[part="button"]' ) ).toHaveText( 'Grant Access' );
+
+	// Nothing was rejected while the element was built.
+	expect( errors ).toEqual( [] );
+
+	// The page does enforce it: a plain string is rejected (and logged).
+	expect( await page.evaluate( () => {
+		try {
+			document.createElement( 'div' ).innerHTML = '<b>x</b>';
+
+			return 'allowed';
+		} catch ( e ) {
+			return 'rejected';
+		}
+	} ) ).toBe( 'rejected' );
+
+	errors.length = 0;
+
+	const { element, popup } = await startGrant( page, ORIGINS.customer );
+
+	await clickAndWaitForClose( popup, '#grant' );
+
+	expect( await element.evaluate( ( el ) => el.grantKey ) ).toMatch( /^KEY-acme-/ );
+	expect( errors ).toEqual( [] );
 } );
 
 test( 'two elements on one page each get their own key', async ( { page } ) => {
