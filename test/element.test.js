@@ -4,6 +4,7 @@
  * browser would set.
  */
 import { defineTrustedLoginGrant } from '../src/index.js';
+import { forgetAbandonedFallbacks } from '../src/flow.js';
 
 const SITE   = 'https://customer.example';
 const OPENER = window.location.origin;
@@ -82,6 +83,9 @@ function record( el, type ) {
 beforeEach( () => {
 	opened = [];
 	mockOpen();
+
+	// Each test stands for a fresh page load.
+	forgetAbandonedFallbacks();
 } );
 
 afterEach( () => {
@@ -1369,5 +1373,75 @@ describe( 'review fixes', () => {
 
 		expect( part( el, 'error' ).textContent ).toBe( 'Your browser blocked the popup. Click the link below to grant access in a new tab.' );
 		expect( part( el, 'fallback-link' ).textContent ).toBe( 'Open grant-access page in a new tab' );
+	} );
+} );
+
+describe( 'a listener that changes the field while an event is dispatched', () => {
+	test( 'reset() in the grant-error listener for a blocked popup leaves no fallback link or key box behind', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		el.addEventListener( 'grant-error', ( event ) => {
+			if ( 'popup-blocked' === event.detail.code ) {
+				el.reset();
+			}
+		} );
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+
+		expect( part( el, 'fallback' ).hidden ).toBe( true );
+		expect( part( el, 'fallback-link' ).hasAttribute( 'href' ) ).toBe( false );
+		expect( part( el, 'manual' ).hidden ).toBe( true );
+		expect( el.state ).toBe( 'idle' );
+	} );
+
+	test( 'reset() in the revoked listener after a revoke timeout leaves no error behind', () => {
+		jest.useFakeTimers();
+
+		const el = mount();
+
+		typeUrl( el, SITE );
+		clickGrant( el );
+		reply( { type: 'granted', key: 'KEY' }, { source: opened[ 0 ].popup } );
+
+		el.addEventListener( 'revoked', () => el.reset() );
+
+		clickGrant( el );
+		reply( { type: 'revoking' }, { source: opened[ 1 ].popup } );
+		jest.advanceTimersByTime( 15000 );
+
+		expect( el.value ).toBe( '' );
+		expect( part( el, 'error' ).hidden ).toBe( true );
+	} );
+} );
+
+describe( 'the URL box after a grant from the fallback tab', () => {
+	const login = ( base, revoke = false ) => `${ base }/wp-login.php?action=trustedlogin&ns=acme&origin=${ encodeURIComponent( OPENER ) }` + ( revoke ? '&revoking=true' : '' );
+
+	test( 'a box cleared while the fallback tab was open shows the granted address, and Revoke Access opens it', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+
+		// The customer opens the fallback link, then clears the box.
+		typeUrl( el, '' );
+		reply( { type: 'granted', key: 'ONE-KEY' }, { source: { closed: false } } );
+
+		expect( el.value ).toBe( SITE + '/one \u{1F517} ONE-KEY' );
+		expect( part( el, 'input' ).value ).toBe( SITE + '/one' );
+
+		const errors = record( el, 'grant-error' );
+
+		mockOpen();
+		clickGrant( el );
+
+		expect( errors ).toHaveLength( 0 );
+		expect( el.state ).toBe( 'revoking' );
+		expect( opened[ opened.length - 1 ].url ).toBe( login( SITE + '/one', true ) );
 	} );
 } );

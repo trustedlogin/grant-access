@@ -7,6 +7,7 @@ import {
 	GrantFlow,
 	buildAccessUrl,
 	discoverSiteUrl,
+	forgetAbandonedFallbacks,
 	formatValue,
 	lookupSiteUrl,
 	isPlausibleSiteUrl,
@@ -16,6 +17,11 @@ import {
 	toOrigin,
 	toSiteBase,
 } from '../src/flow.js';
+
+// Each test stands for a fresh page load.
+beforeEach( () => {
+	forgetAbandonedFallbacks();
+} );
 
 describe( 'stored value format', () => {
 	test( 'is the site URL, a space, U+1F517, a space, then the key', () => {

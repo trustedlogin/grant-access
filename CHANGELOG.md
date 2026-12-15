@@ -2,6 +2,14 @@
 
 All notable changes to `@trustedlogin/grant-access`. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.3 on December 14, 2026
+
+- Fixed: when the popup was blocked and the customer edited or cleared the site address while the grant tab was open, the key could be saved with the wrong address, or Revoke Access could fail. The key is now saved with the address its tab was opened for, and that address shows in the box.
+- Fixed: editing the site address now hides the box to paste a key, so a key from the old address cannot be saved with the new one. Click Grant Access again for the new address.
+- Fixed: a reply from a tab opened by an earlier link (one replaced by the next click, cancelled, or from a field that left the page) could be taken by another attempt for a different address on the same domain. The field now asks for the key instead.
+- Fixed: a page that calls `reset()` or sets `value` from a `grant-error` or `revoked` listener no longer has its change undone by the element.
+- Docs: the React example logs the site address, not the access key, and the error table describes grant and revoke separately.
+
 ## 1.0.2 on December 14, 2026
 
 - Published from GitHub Actions with provenance, so npm shows which commit and workflow built each file. No code changes.

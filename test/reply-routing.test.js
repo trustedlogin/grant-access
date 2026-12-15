@@ -3,7 +3,7 @@
  * to, an address that changed during an attempt, and an element that was
  * removed and put back.
  */
-import { GrantFlow } from '../src/flow.js';
+import { GrantFlow, forgetAbandonedFallbacks } from '../src/flow.js';
 import '../src/index.js';
 
 const SITE   = 'https://customer.example';
@@ -84,6 +84,9 @@ const realFetch = window.fetch;
 beforeEach( () => {
 	opened = [];
 	mockOpen();
+
+	// Each test stands for a fresh page load.
+	forgetAbandonedFallbacks();
 } );
 
 afterEach( () => {
@@ -429,5 +432,208 @@ describe( 'a tab from another field\'s cancelled attempt', () => {
 		reply( { type: 'granted', key: 'TWO-KEY', expiration: 0 }, { source: tabTwo } );
 
 		expect( b.value ).toBe( SITE + '/two ' + SEP + ' TWO-KEY' );
+	} );
+} );
+
+describe( 'a fallback link offered by an attempt that a new click replaced', () => {
+	test( 'blocked /pricing, then blocked at the root: a reply either tab could have sent is not taken, and the key box asks for the key', async () => {
+		jest.useFakeTimers();
+
+		// The site blocks the folder lookup, so the next click offers the root.
+		window.fetch = jest.fn( () => Promise.resolve( { ok: false, status: 403 } ) );
+		mockOpen( { blocked: true } );
+
+		const el     = mount();
+		const errors = record( el, 'grant-error' );
+
+		typeUrl( el, SITE + '/pricing' );
+		clickGrant( el );
+		await flushMicrotasks();
+
+		const firstLink = part( el, 'fallback-link' ).getAttribute( 'href' );
+
+		clickGrant( el );
+		await flushMicrotasks();
+
+		expect( [ firstLink, part( el, 'fallback-link' ).getAttribute( 'href' ) ] ).toEqual( [ login( SITE + '/pricing' ), login( SITE ) ] );
+
+		// The /pricing tab, opened from the first link, replies.
+		reply( { type: 'granted', key: 'PRICING-KEY', expiration: 0 }, { source: { closed: false } } );
+
+		expect( el.grantKey ).toBe( '' );
+		expect( errors.map( ( e ) => e.detail.code ) ).toContain( 'reply-ambiguous' );
+		expect( part( el, 'manual' ).hidden ).toBe( false );
+	} );
+
+	test( 'control: two blocked tries at the same address still take the tab\'s reply', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE );
+		clickGrant( el );
+		clickGrant( el );
+
+		reply( { type: 'granted', key: 'KEY', expiration: 0 }, { source: { closed: false } } );
+
+		expect( el.value ).toBe( SITE + ' ' + SEP + ' KEY' );
+	} );
+} );
+
+describe( 'a popup the page cannot move to the WordPress folder', () => {
+	const ROOT  = 'https://example.com';
+	const query = 'action=trustedlogin&ns=acme&origin=https%3A%2F%2Fsupport.vendor.example';
+	const at    = ( base, revoke = false ) => base + '/wp-login.php?' + query + ( revoke ? '&revoking=true' : '' );
+	const flush = () => new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+	test( 'the lookup finds /two, moving the /one popup throws: a reply from it keeps /one, and the revoke opens /one', async () => {
+		const win = {
+			opened:   [],
+			location: { origin: 'https://support.vendor.example' },
+			screen:   {},
+			addEventListener() {},
+			removeEventListener() {},
+			open( url ) {
+				const popup = fakePopup();
+
+				popup.location.replace = jest.fn( () => {
+					throw new Error( 'SecurityError' );
+				} );
+
+				this.opened.push( { url, popup } );
+
+				return popup;
+			},
+		};
+
+		const events = [];
+		const flow   = new GrantFlow( {
+			namespace: 'acme',
+			window:    win,
+			fetch:     () => Promise.resolve( { ok: true, json: () => Promise.resolve( { url: ROOT + '/two' } ) } ),
+			onEvent:   ( type, detail ) => events.push( { type, detail } ),
+		} );
+
+		flow.setSite( ROOT + '/one' );
+		flow.open( 'grant' );
+		await flush();
+
+		const popup = win.opened[ 0 ].popup;
+
+		expect( popup.location.replace ).toHaveBeenCalledWith( at( ROOT + '/two' ) );
+
+		flow.handleMessage( { origin: ROOT, data: { type: 'granted', key: 'ONE-KEY' }, source: popup } );
+
+		expect( events ).toContainEqual( { type: 'granted', detail: { key: 'ONE-KEY', expiration: undefined } } );
+
+		flow.open( 'revoke' );
+
+		expect( win.opened[ 1 ].url ).toBe( at( ROOT + '/one', true ) );
+		flow.destroy();
+	} );
+} );
+
+describe( 'a blocked attempt cancelled before its fallback link was offered', () => {
+	test( 'A\'s blocked grant for /one is reset while its folder lookup runs, then B\'s own tab reply for /two is taken', async () => {
+		jest.useFakeTimers();
+
+		// The lookup never answers, so each fallback link waits for its timeout.
+		window.fetch = jest.fn( () => new Promise( () => {} ) );
+		mockOpen( { blocked: true } );
+
+		const [ a, b ] = mountTwo();
+
+		typeUrl( a, SITE + '/one' );
+		clickGrant( a );
+
+		// No link yet: the lookup is still running.
+		expect( part( a, 'fallback' ).hidden ).toBe( true );
+
+		a.reset();
+
+		typeUrl( b, SITE + '/two' );
+		clickGrant( b );
+		jest.advanceTimersByTime( 3000 );
+		await flushMicrotasks();
+
+		expect( part( b, 'fallback-link' ).getAttribute( 'href' ) ).toBe( login( SITE + '/two' ) );
+
+		const tabTwo = { closed: false };
+
+		reply( { type: 'granting' }, { source: tabTwo } );
+		reply( { type: 'granted', key: 'TWO-KEY', expiration: 0 }, { source: tabTwo } );
+
+		expect( b.value ).toBe( SITE + '/two ' + SEP + ' TWO-KEY' );
+	} );
+} );
+
+describe( 'every abandoned fallback link is remembered', () => {
+	test( 'A\'s blocked grant for /one is cancelled, then A\'s blocked revoke is cancelled too: B does not take the /one tab\'s grant reply', () => {
+		mockOpen( { blocked: true } );
+
+		const [ a, b ] = mountTwo();
+
+		typeUrl( a, SITE + '/one' );
+		clickGrant( a );
+
+		// The customer opens A's fallback link: a tab the page has no handle to.
+		const tabOne = { closed: false };
+
+		// A stored value cancels A's grant; A's revoke is blocked, then reset.
+		a.value = SITE + '/one ' + SEP + ' OLD';
+		clickGrant( a );
+		expect( part( a, 'fallback' ).hidden ).toBe( false );
+		a.reset();
+
+		typeUrl( b, SITE + '/two' );
+		clickGrant( b );
+
+		reply( { type: 'granted', key: 'ONE-KEY', expiration: 0 }, { source: tabOne } );
+
+		expect( b.value ).not.toContain( 'ONE-KEY' );
+	} );
+
+	test( 'A\'s blocked grant for /one is offered, then A leaves the page: B does not take the /one tab\'s reply', async () => {
+		mockOpen( { blocked: true } );
+
+		const [ a, b ] = mountTwo();
+
+		typeUrl( a, SITE + '/one' );
+		clickGrant( a );
+
+		const tabOne = { closed: false };
+
+		a.closest( 'form' ).remove();
+		await flushMicrotasks();
+
+		typeUrl( b, SITE + '/two' );
+		clickGrant( b );
+
+		reply( { type: 'granted', key: 'ONE-KEY', expiration: 0 }, { source: tabOne } );
+
+		expect( b.value ).not.toContain( 'ONE-KEY' );
+	} );
+} );
+
+describe( 'a key pasted after the address changed', () => {
+	test( 'blocked /one, address edited to /two: the key box from /one is retired, so the /one key is not stored with /two', () => {
+		mockOpen( { blocked: true } );
+
+		const el = mount();
+
+		typeUrl( el, SITE + '/one' );
+		clickGrant( el );
+
+		expect( part( el, 'manual' ).hidden ).toBe( false );
+
+		// The customer opens the /one link, edits the box, and pastes the /one key.
+		typeUrl( el, SITE + '/two' );
+
+		expect( part( el, 'manual' ).hidden ).toBe( true );
+
+		part( el, 'manual-input' ).value = 'ONE-KEY';
+		part( el, 'manual-button' ).click();
+
+		expect( el.value ).toBe( '' );
 	} );
 } );

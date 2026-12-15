@@ -30,7 +30,7 @@ import '@trustedlogin/grant-access';
 Or with a `<script>` tag, for pages without a build step:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.2/dist/trustedlogin-grant.min.js" integrity="sha384-gPE8k/hcQBaC3MfKioZH/a0Itk1SgayKCM2L2gX9vRIm/rLPstqOvy6lM76XR+JT" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@1.0.3/dist/trustedlogin-grant.min.js" integrity="sha384-/UhtaLWwFunyLvUOblz1j7R/RYRP28vjK4pNhz8O4G8kE26qo6090Zw4rO6Vt2H5" crossorigin="anonymous" defer></script>
 ```
 
 The script registers the element and sets `window.TrustedLoginGrant` to everything the package exports.
@@ -98,7 +98,7 @@ export function SupportForm() {
       <trustedlogin-grant
         namespace="your-namespace"
         name="trustedlogin"
-        ongranted={ ( event ) => console.log( event.detail.key ) }
+        ongranted={ ( event ) => console.log( 'Access granted to', event.detail.siteUrl ) }
       />
       <button type="submit">Send</button>
     </form>
@@ -216,9 +216,9 @@ Error codes:
 | `code` | Meaning |
 |---|---|
 | `invalid-url` | The site URL is not an `http://` or `https://` address (a bare host name gets `https://` added first), or it contains the link symbol U+1F517. |
-| `popup-blocked` | The browser blocked the popup. The element shows a link that opens the grant page in a new tab (`detail.url`), and a box to paste the key. |
-| `popup-closed` | The popup closed before the customer's site replied. The element shows the box to paste the key. |
-| `reply-ambiguous` | A tab replied, and more than one blocked attempt on this page could have opened it: two fields for two WordPress installs on the same domain (`example.com/one` and `example.com/two`), including a field that has stopped waiting while its tab may still be open, or one field whose address changed after its link was clicked. A reply does not say which link opened it, so the field does not take it. On a grant, the element shows the box to paste the key. On a revoke, the revoke times out and the key is cleared. |
+| `popup-blocked` | The browser blocked the popup. The element shows a link that opens the page in a new tab (`detail.url`). On a grant, it also shows a box to paste the key. On a revoke, it shows only the link, and the message asks the customer to revoke in the new tab. |
+| `popup-closed` | The popup closed before the customer's site replied. On a grant, the element shows the box to paste the key. On a revoke, it shows no box, and the message asks the customer to click Revoke Access again. When a grant window closes after the site said the grant started, there is no `popup-closed` error, but the box to paste the key still shows, because the grant may have finished. |
+| `reply-ambiguous` | A tab replied, and more than one blocked attempt on this page could have opened it: two fields for two WordPress installs on the same domain (`example.com/one` and `example.com/two`), including a field that has stopped waiting or left the page while its tab may still be open, or one field that offered links at two addresses (its address changed after its link was clicked, or a second click while popups were blocked offered the site root). A reply does not say which link opened it, so the field does not take it. On a grant, the element shows the box to paste the key. On a revoke, the revoke times out and the key is cleared. |
 | `grant-failed` | The customer's site reported an error. `message` is its text and `clientCode` its code. |
 | `key-missing` | The customer's site reported a grant without a key. |
 | `manual-key-missing` | The customer pressed "Use this key" with the box empty. |
@@ -343,7 +343,7 @@ The element opens `<site address>/wp-login.php?action=trustedlogin&ns=<namespace
 The element accepts a reply only when:
 
 - its origin (scheme, host and port) matches the origin of the site URL the customer entered (the path does not matter here; a reply carries only its origin), and
-- it came from the popup this element opened. When the popup was blocked and the customer used the fallback link, the first window that replies is adopted, unless another element on the page already claimed it.
+- it came from the popup this element opened. When the popup was blocked and the customer used the fallback link, the first window that replies is adopted, unless another element on the page already claimed it. A reply carries only its origin, not the WordPress folder, so when another blocked attempt on the page, for a different folder on the same domain, could have opened that window, no element takes the reply. The element reports `reply-ambiguous` and, on a grant, shows the box to paste the key.
 
 Each element on a page opens its own popup and accepts only its own replies.
 
@@ -424,6 +424,7 @@ npm ci
 npm ci --prefix e2e/frameworks   # React 19 and Svelte 5, for the browser tests only
 npm run build          # dist/index.js, dist/trustedlogin-grant.min.js, their source maps and dist/index.d.ts
 npm test               # Unit tests (Jest, React 18) and the check of types/index.d.ts against src/
+npx playwright install chromium   # Once: the browser the browser tests launch
 npm run test:browser   # Playwright, Chromium
 ```
 

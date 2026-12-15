@@ -210,6 +210,12 @@ function formPage( query ) {
 			}
 		} );
 	} );
+	// Every message this page receives, recorded after the element's own
+	// listener has run, so a test can wait until the element has seen it.
+	window.__messages = [];
+	window.addEventListener( 'message', function ( event ) {
+		window.__messages.push( { origin: event.origin, type: event.data && event.data.type } );
+	} );
 	// Loads a frame from the other origin, which posts a key to this page.
 	window.addFrame = function () {
 		var frame = document.createElement( 'iframe' );

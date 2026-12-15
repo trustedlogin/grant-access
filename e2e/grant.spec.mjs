@@ -24,6 +24,12 @@ async function startGrant( page, siteUrl, id = 'grant-1' ) {
 	return { element, popup };
 }
 
+// Waits until this page has received both messages the other origin posts.
+// The element's listener runs before the page's recorder, so it has handled them.
+async function otherOriginMessagesArrived( page ) {
+	await page.waitForFunction( ( origin ) => window.__messages.filter( ( m ) => m.origin === origin ).length >= 2, ORIGINS.other );
+}
+
 async function events( page, type ) {
 	return page.evaluate( ( t ) => window.__events.filter( ( e ) => e.type === t ), type );
 }
@@ -70,9 +76,7 @@ test( 'ignores a key posted from another origin by the popup it opened', async (
 
 	await popup.waitForURL( `${ ORIGINS.other }/post.html` );
 	await expect( popup.locator( 'body' ) ).toHaveAttribute( 'data-posted', 'yes' );
-
-	// Give the posted messages time to arrive before checking nothing changed.
-	await page.waitForTimeout( 500 );
+	await otherOriginMessagesArrived( page );
 
 	expect( await element.evaluate( ( el ) => el.value ) ).toBe( '' );
 	await expect( element ).toHaveAttribute( 'state', 'granting' );
@@ -95,7 +99,7 @@ test( 'ignores a key from a frame on another origin while a real grant runs', as
 
 	await page.evaluate( () => window.addFrame() );
 	await expect( page.frameLocator( '#other-frame' ).locator( 'body' ) ).toHaveAttribute( 'data-posted', 'yes' );
-	await page.waitForTimeout( 300 );
+	await otherOriginMessagesArrived( page );
 
 	expect( await element.evaluate( ( el ) => el.value ) ).toBe( '' );
 

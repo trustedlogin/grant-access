@@ -65,6 +65,25 @@ const flows = new Set();
 // so a later message from one cannot go to whichever flow is left waiting.
 const ambiguousSources = new WeakSet();
 
+/**
+ * Fallback links offered by attempts that ended before any tab replied:
+ * cancelled, replaced by the next click, or torn down with their flow. A tab
+ * opened from one can still send that attempt's reply, and a reply carries
+ * no path. Kept for the life of the page; a later attempt never replaces an
+ * earlier one.
+ *
+ * @type {Array<{origin: string, base: string, flowType: string}>}
+ */
+const abandonedOffers = [];
+
+/**
+ * Forget every abandoned fallback link. For tests, where one window stands
+ * for many page loads; not part of the public API.
+ */
+export function forgetAbandonedFallbacks() {
+	abandonedOffers.length = 0;
+}
+
 let flowCount = 0;
 
 // Keeps popup names unique even when two copies of this library are on one page.
@@ -451,9 +470,11 @@ function closeQuietly( popup ) {
  *                   detail: { type, receivedProgress }
  * - `reply-ambiguous` A tab replied, and a blocked attempt for a different
  *                   address on the same origin could have opened it: another
- *                   flow's, or this flow's before its address changed. The
- *                   flow does not take it; the customer pastes the key the
- *                   tab shows. A revoke still times out and clears the key.
+ *                   flow's, or an earlier one of this flow's (before its
+ *                   address changed, or before the next click offered another
+ *                   address). The flow does not take it; the customer pastes
+ *                   the key the tab shows. A revoke still times out and
+ *                   clears the key.
  *                   detail: { type }
  */
 export class GrantFlow {
@@ -510,7 +531,7 @@ export class GrantFlow {
 		this.closeWatch        = null;
 		this.revokeTimer       = null;
 		this.destroyed         = false;
-		this.abandonedFallback = null;
+		this.offeredFallback   = false;
 
 		this.handleMessage = this.handleMessage.bind( this );
 		this.win.addEventListener( 'message', this.handleMessage );
@@ -638,11 +659,15 @@ export class GrantFlow {
 			return 'focused';
 		}
 
+		// The link the last attempt offered can still be opened.
+		this.abandonFallback();
+
 		this.flowType          = type;
 		this.receivedProgress  = false;
 		this.reportedAmbiguous = false;
 		this.flowActive        = true;
 		this.fallbackSource   = null;
+		this.offeredFallback  = false;
 		this.openId          += 1;
 
 		// A revoke timer from an earlier attempt must not end this one.
@@ -661,6 +686,7 @@ export class GrantFlow {
 		if ( this.popup ) {
 			this.watchPopup( type );
 		} else if ( ! needsLookup ) {
+			this.offeredFallback = true;
 			this.emit( 'blocked', { url, type } );
 
 			// The next click builds the link at the other address.
@@ -700,7 +726,9 @@ export class GrantFlow {
 		}
 
 		// A failed lookup is not remembered, so the next try looks again.
-		if ( found.found && siteBase === this.siteBase && ! this.wordpressUrl ) {
+		const keepsFolder = found.found && siteBase === this.siteBase && ! this.wordpressUrl;
+
+		if ( keepsFolder ) {
 			this.wordpressUrl = found.url;
 		}
 
@@ -708,6 +736,7 @@ export class GrantFlow {
 
 		if ( ! this.popup ) {
 			this.log( 'The popup was blocked; the fallback link goes to', url, '(' + found.reason + ')' );
+			this.offeredFallback = true;
 			this.emit( 'blocked', { url, type } );
 
 			// The next click builds the link at the other address.
@@ -731,6 +760,12 @@ export class GrantFlow {
 			this.popup.location.replace( url );
 			this.log( 'Moved the grant window to', url );
 		} catch ( e ) {
+			// The window stays where it opened, so a reply from it confirms
+			// that address, not the folder it could not reach.
+			if ( keepsFolder ) {
+				this.wordpressUrl = '';
+			}
+
 			this.log( 'Could not move the grant window to', url );
 		}
 	}
@@ -774,13 +809,31 @@ export class GrantFlow {
 	}
 
 	/**
-	 * Whether this flow's popup was blocked and no tab has replied to it yet,
-	 * so a reply from a tab opened with its fallback link is still expected.
+	 * Whether this flow's popup was blocked, its fallback link was offered,
+	 * and no tab has replied to it yet, so a reply from a tab opened with that
+	 * link is still expected. While the folder lookup runs, no link is shown.
 	 *
 	 * @return {boolean}
 	 */
 	waitsForFallbackTab() {
-		return this.flowActive && ! this.popup && ! this.fallbackSource;
+		return this.flowActive && ! this.popup && this.offeredFallback && ! this.fallbackSource;
+	}
+
+	/**
+	 * Remember the fallback link of an attempt that is ending before any tab
+	 * replied to it, so another attempt does not take that tab's late reply.
+	 */
+	abandonFallback() {
+		if ( ! this.waitsForFallbackTab() ) {
+			return;
+		}
+
+		const offer = { origin: this.siteOrigin, base: this.fallbackBase(), flowType: this.flowType };
+		const known = abandonedOffers.some( ( entry ) => entry.origin === offer.origin && entry.base === offer.base && entry.flowType === offer.flowType );
+
+		if ( ! known ) {
+			abandonedOffers.push( offer );
+		}
 	}
 
 	/**
@@ -861,12 +914,10 @@ export class GrantFlow {
 			}
 		}
 
-		// A tab opened for an attempt that was cancelled, this flow's or
-		// another's, can still send that attempt's reply.
-		for ( const flow of flows ) {
-			const abandoned     = flow.abandonedFallback;
-			const couldHaveSent = abandoned
-				&& ( ! type || repliesFor( abandoned.flowType ).includes( type ) )
+		// A tab opened for an attempt that ended, this flow's or another's,
+		// can still send that attempt's reply.
+		for ( const abandoned of abandonedOffers ) {
+			const couldHaveSent = ( ! type || repliesFor( abandoned.flowType ).includes( type ) )
 				&& abandoned.origin === this.siteOrigin
 				&& abandoned.base !== this.fallbackBase();
 
@@ -1038,9 +1089,7 @@ export class GrantFlow {
 	cancel() {
 		// A tab opened from this attempt's link can still reply, and a reply
 		// carries no path.
-		if ( this.waitsForFallbackTab() ) {
-			this.abandonedFallback = { origin: this.siteOrigin, base: this.fallbackBase(), flowType: this.flowType };
-		}
+		this.abandonFallback();
 
 		this.openId += 1;
 		this.stopWatching();
@@ -1069,6 +1118,9 @@ export class GrantFlow {
 	 * its reply, so leaving it open would strand the customer.
 	 */
 	destroy() {
+		// Other flows still hear a reply from this attempt's fallback tab.
+		this.abandonFallback();
+
 		this.win.removeEventListener( 'message', this.handleMessage );
 		this.stopWatching();
 		clearTimeout( this.revokeTimer );

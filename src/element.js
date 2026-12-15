@@ -6,6 +6,7 @@ import {
 	isValidSiteUrl,
 	normalizeSiteUrl,
 	parseValue,
+	toSiteBase,
 } from './flow.js';
 import { DEFAULT_STRINGS, stringAttribute } from './strings.js';
 import { STYLES } from './styles.js';
@@ -169,7 +170,10 @@ export class TrustedLoginGrantElement extends BaseElement {
 			manualButton: root.querySelector( '[part="manual-button"]' ),
 		};
 
-		this._ui.input.addEventListener( 'input', () => this._syncButton() );
+		this._ui.input.addEventListener( 'input', () => {
+			this._retireManualKeyEntry();
+			this._syncButton();
+		} );
 		this._ui.input.addEventListener( 'blur', () => this._syncButton() );
 		this._ui.input.addEventListener( 'keydown', ( event ) => {
 			if ( 'Enter' === event.key ) {
@@ -693,6 +697,10 @@ export class TrustedLoginGrantElement extends BaseElement {
 		this._flow.open( revoke ? 'revoke' : 'grant' );
 	}
 
+	/**
+	 * Each branch finishes its own writes before it dispatches an event, so
+	 * a listener that calls reset() or sets the value has the last word.
+	 */
 	_onFlowEvent( type, detail ) {
 		switch ( type ) {
 			case 'message':
@@ -705,15 +713,15 @@ export class TrustedLoginGrantElement extends BaseElement {
 				break;
 
 			case 'key-missing':
-				this._showError( 'key-missing', this.text( 'keyMissing' ) );
 				this._showManualKeyEntry();
 				this._settle();
+				this._showError( 'key-missing', this.text( 'keyMissing' ) );
 				break;
 
 			case 'grant_error':
-				this._showError( 'grant-failed', detail.message || this.text( 'grantFailed' ), { clientCode: detail.code } );
 				this._showManualKeyEntry();
 				this._settle();
+				this._showError( 'grant-failed', detail.message || this.text( 'grantFailed' ), { clientCode: detail.code } );
 				break;
 
 			case 'revoked':
@@ -721,21 +729,24 @@ export class TrustedLoginGrantElement extends BaseElement {
 				break;
 
 			case 'revoke_error':
-				this._showError( 'revoke-failed', detail.message || this.text( 'revokeFailed' ), { clientCode: detail.code } );
 				this._settle();
+				this._showError( 'revoke-failed', detail.message || this.text( 'revokeFailed' ), { clientCode: detail.code } );
 				break;
 
-			case 'revoke-timeout':
+			case 'revoke-timeout': {
 				// The customer asked to revoke, so the key must not reach
 				// support. Clear it as if the revoke finished, and tell the
 				// customer to check their site.
+				const message = this.text( 'revokeTimeout' );
+
+				this._writeError( 'revoke-timeout', message );
 				this._revoke( { confirmed: false } );
-				this._showError( 'revoke-timeout', this.text( 'revokeTimeout' ) );
+				this._dispatch( 'grant-error', { code: 'revoke-timeout', message } );
 				break;
+			}
 
 			case 'blocked':
-				this._fallbackType = detail.type;
-				this._showError( 'popup-blocked', this.text( 'revoke' === detail.type ? 'popupBlockedRevoke' : 'popupBlocked' ), { url: detail.url } );
+				this._fallbackType         = detail.type;
 				this._ui.fallbackLink.href = detail.url;
 				this._ui.fallback.hidden   = false;
 
@@ -746,21 +757,18 @@ export class TrustedLoginGrantElement extends BaseElement {
 				}
 
 				this._settle();
+				this._showError( 'popup-blocked', this.text( 'revoke' === detail.type ? 'popupBlockedRevoke' : 'popupBlocked' ), { url: detail.url } );
 				break;
 
 			case 'reply-ambiguous':
-				this._showError( 'reply-ambiguous', this.text( 'revoke' === detail.type ? 'replyAmbiguousRevoke' : 'replyAmbiguous' ) );
-
 				if ( 'grant' === detail.type ) {
 					this._showManualKeyEntry();
 				}
+
+				this._showError( 'reply-ambiguous', this.text( 'revoke' === detail.type ? 'replyAmbiguousRevoke' : 'replyAmbiguous' ) );
 				break;
 
 			case 'popup-closed':
-				if ( ! detail.receivedProgress ) {
-					this._showError( 'popup-closed', this.text( 'revoke' === detail.type ? 'popupClosedEarlyRevoke' : 'popupClosedEarly' ) );
-				}
-
 				// The grant may have finished before the window closed, even
 				// after the site reported it started.
 				if ( 'grant' === detail.type ) {
@@ -768,6 +776,10 @@ export class TrustedLoginGrantElement extends BaseElement {
 				}
 
 				this._settle();
+
+				if ( ! detail.receivedProgress ) {
+					this._showError( 'popup-closed', this.text( 'revoke' === detail.type ? 'popupClosedEarlyRevoke' : 'popupClosedEarly' ) );
+				}
 				break;
 		}
 	}
@@ -776,6 +788,10 @@ export class TrustedLoginGrantElement extends BaseElement {
 		this._siteUrl        = siteUrl;
 		this._accessKey      = key;
 		this._hasStoredValue = true;
+
+		// The box may have been edited or cleared while a fallback tab was
+		// open. Revoke Access checks it, so show the address the key is for.
+		this._ui.input.value = siteUrl;
 		this._writeValue();
 		this._setState( 'granted' );
 		this._syncButton();
@@ -800,7 +816,7 @@ export class TrustedLoginGrantElement extends BaseElement {
 	}
 
 	_applyManualKey() {
-		if ( this.disabled ) {
+		if ( this.disabled || this._ui.manual.hidden ) {
 			return;
 		}
 
@@ -850,11 +866,26 @@ export class TrustedLoginGrantElement extends BaseElement {
 	}
 
 	_showManualKeyEntry() {
+		// The key the box takes is for the address this attempt offered.
+		this._manualSiteBase   = this._flow ? this._flow.siteBase : '';
 		this._ui.manual.hidden = false;
 
 		// Wait a tick: some browsers ignore focus on an element shown in the
 		// same task.
 		setTimeout( () => this._ui.manualInput.focus(), 0 );
+	}
+
+	/**
+	 * Hide the key box once the address no longer matches the one its
+	 * attempt offered, so a pasted key is never paired with another address.
+	 */
+	_retireManualKeyEntry() {
+		const typedBase = toSiteBase( normalizeSiteUrl( this._ui.input.value ) );
+		const retired   = ! this._ui.manual.hidden && typedBase !== this._manualSiteBase;
+
+		if ( retired ) {
+			this._hideManualKeyEntry();
+		}
 	}
 
 	_hideManualKeyEntry() {
@@ -863,12 +894,21 @@ export class TrustedLoginGrantElement extends BaseElement {
 	}
 
 	_showError( code, message, extra = {} ) {
+		this._writeError( code, message );
+		this._dispatch( 'grant-error', { code, message, ...extra } );
+	}
+
+	/**
+	 * Show an error without dispatching `grant-error`.
+	 *
+	 * @param {string} code    The error code.
+	 * @param {string} message The message to show.
+	 */
+	_writeError( code, message ) {
 		this._errorCode            = code;
 		this._errorCount          += 1;
 		this._ui.error.textContent = message;
 		this._ui.error.hidden      = false;
-
-		this._dispatch( 'grant-error', { code, message, ...extra } );
 	}
 
 	_clearError() {
