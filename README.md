@@ -1,0 +1,427 @@
+# @trustedlogin/grant-access
+
+A **Grant Access** button for any support form. Your customer types their WordPress site address, clicks the button, approves access in a popup on their own site, and the form gets the access key. Your support team can then log in to the customer's site with [TrustedLogin](https://www.trustedlogin.com) without asking for a password.
+
+It is a plain JavaScript [custom element](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_custom_elements), `<trustedlogin-grant>`, with no framework and no jQuery. It works in plain HTML, Svelte, React, Vue and any other framework that renders HTML.
+
+The TrustedLogin Connector's Gravity Forms field runs on this same package.
+
+Full documentation: [Grant Access component](https://docs.trustedlogin.com/Connector/grant-access).
+
+## What you need
+
+- The customer's site runs a plugin or theme that includes the [TrustedLogin client SDK](https://github.com/trustedlogin/client). The messages this package listens for are the ones client SDK v1.11.0 sends.
+- Your TrustedLogin **namespace**: the `vendor/namespace` value in your client SDK configuration.
+- **For Revoke Access to be confirmed**, the host of the page with your form must be on the client SDK's list of allowed hosts. See [Revoke and the allowed hosts](#revoke-and-the-allowed-hosts). Grant Access works from any host with no other change.
+
+## Install
+
+With npm:
+
+```sh
+npm install @trustedlogin/grant-access
+```
+
+```js
+// Registers <trustedlogin-grant>.
+import '@trustedlogin/grant-access';
+```
+
+Or with a `<script>` tag, for pages without a build step:
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/@trustedlogin/grant-access@0.1.0/dist/trustedlogin-grant.min.js" integrity="sha384-B1XFidjyu4bGldMUJWB/fACF3y+NY04t5kAG+TadAJiIQp7at2dS8OPNDn3juys3" crossorigin="anonymous" defer></script>
+```
+
+The script registers the element and sets `window.TrustedLoginGrant` to everything the package exports.
+
+The `integrity` attribute makes the browser refuse the file if the CDN ever serves anything other than the published file. Change the version and the hash together: the README of each version on npm shows its own tag. You can also copy `dist/trustedlogin-grant.min.js` from the npm package to your own server and load it from there.
+
+## Use it in plain HTML
+
+Put the element inside your form. It adds a hidden input, so the form submits the value like any other field.
+
+```html
+<form method="post" action="/support">
+  <label>How can we help? <textarea name="message"></textarea></label>
+
+  <trustedlogin-grant namespace="your-namespace" name="trustedlogin" vendor="Acme Support"></trustedlogin-grant>
+
+  <button type="submit">Send</button>
+</form>
+
+<script>
+  document.querySelector( 'trustedlogin-grant' ).addEventListener( 'granted', ( event ) => {
+    console.log( 'Access granted for', event.detail.siteUrl );
+  } );
+</script>
+```
+
+## Use it in Svelte
+
+Svelte passes attributes and events to custom elements as they are.
+
+```svelte
+<script>
+  import '@trustedlogin/grant-access';
+
+  let granted = false;
+</script>
+
+<form method="post" action="/support">
+  <!-- Svelte 5 -->
+  <trustedlogin-grant
+    namespace="your-namespace"
+    name="trustedlogin"
+    disabled={false}
+    ongranted={() => ( granted = true )}
+    onrevoked={() => ( granted = false )}
+    ongrant-error={( event ) => console.warn( event.detail.code )}
+  ></trustedlogin-grant>
+
+  <!-- Svelte 4: on:granted={...}, on:revoked={...} and on:grant-error={...} instead -->
+
+  <button type="submit" disabled={!granted}>Send</button>
+</form>
+```
+
+## Use it in React
+
+**React 19** passes props to custom elements and attaches `on…` props as event listeners:
+
+```jsx
+import '@trustedlogin/grant-access';
+
+export function SupportForm() {
+  return (
+    <form method="post" action="/support">
+      <trustedlogin-grant
+        namespace="your-namespace"
+        name="trustedlogin"
+        ongranted={ ( event ) => console.log( event.detail.key ) }
+      />
+      <button type="submit">Send</button>
+    </form>
+  );
+}
+```
+
+**React 18** sets attributes but does not attach listeners for custom events, so use a `ref`. React 18 writes `disabled={false}` as `disabled="false"`; the element reads `"false"` as off.
+
+```jsx
+import { useEffect, useRef, useState } from 'react';
+import '@trustedlogin/grant-access';
+
+// send() is your own function that posts the form data to your help desk.
+export function SupportForm( { send } ) {
+  const ref = useRef( null );
+  const [ value, setValue ] = useState( '' );
+
+  useEffect( () => {
+    const el = ref.current;
+    const onChange = ( event ) => setValue( event.detail.value );
+
+    el.addEventListener( 'change', onChange );
+
+    return () => el.removeEventListener( 'change', onChange );
+  }, [] );
+
+  return (
+    <form onSubmit={ ( e ) => { e.preventDefault(); send( { trustedlogin: value } ); } }>
+      <trustedlogin-grant ref={ ref } namespace="your-namespace" name="trustedlogin" />
+      <button type="submit">Send</button>
+    </form>
+  );
+}
+```
+
+If you send the form with `fetch` instead of a normal post, read the value from the `granted` or `change` event, from `element.value`, or with `new FormData( form )`.
+
+## The stored value
+
+The form receives one string with the site URL and the access key:
+
+```
+<site URL> 🔗 <access key>
+```
+
+- The separator is a space, the link symbol U+1F517 (`\u{1F517}`), and a space.
+- The site URL is what the customer typed, trimmed, with `https://` added when they typed a bare host name such as `customer.example`. The key is the access key from the client SDK.
+- Before any grant, the value is empty. After a revoke, the value is the site URL alone, with no separator.
+
+Example: `https://customer.example 🔗 1f0e…9c2a`
+
+**Any form that sends access keys to the TrustedLogin Connector must use this format.** The Connector splits the value on the first U+1F517 and trims both halves. To do the same in JavaScript:
+
+```js
+import { parseValue, formatValue } from '@trustedlogin/grant-access';
+
+parseValue( 'https://customer.example 🔗 abc123' );
+// { siteUrl: 'https://customer.example', accessKey: 'abc123' }
+
+formatValue( 'https://customer.example', 'abc123' );
+// 'https://customer.example 🔗 abc123'
+```
+
+In PHP:
+
+```php
+list( $site_url, $access_key ) = array_map( 'trim', explode( "\u{1F517}", $value, 2 ) + array( '', '' ) );
+```
+
+## Attributes
+
+| Attribute | Default | What it does |
+|---|---|---|
+| `namespace` | (required) | Your TrustedLogin namespace. |
+| `name` | `trustedlogin` | Name of the hidden input the form submits. |
+| `value` | | A stored value to show when the element first loads, for example after a failed form validation. A value with a key shows the granted state. |
+| `vendor` | `Support` | Your company name, used in "Acme Support has access to …". |
+| `form` | | ID of a form the hidden input belongs to, when the element is outside it. |
+| `disabled` | | Turns off the inputs and buttons. `disabled="false"` counts as off. |
+| `revoke-timeout` | `15000` | Milliseconds to wait for the customer's site to confirm a revoke. |
+| `debug` | | Logs dropped messages and the WordPress folder lookup (what it found, or why it failed, and where the popup moved) to the console. It never logs the access key. `debug="false"` counts as off. |
+| `text-*` | English | Any label (see [Labels](#labels-and-translation)). |
+| `state` | | Set by the element: `idle`, `granting`, `granted` or `revoking`. Use it in CSS. |
+
+## Properties and methods
+
+| Name | What it is |
+|---|---|
+| `value` | The stored value (get), or restore one without firing events (set). |
+| `siteUrl` | The site URL of the current grant. Read only. |
+| `grantKey` | The access key, or `''`. Read only. (Not `accessKey`: that is the browser's keyboard shortcut property on every element.) |
+| `state` | `idle`, `granting`, `granted` or `revoking`. Read only. |
+| `strings` | An object of label overrides. Wins over `text-*` attributes. |
+| `disabled`, `debug` | Booleans. Setting one sets or removes the attribute. |
+| `name`, `namespace`, `vendor` | Strings. Setting one sets the attribute; `null` removes it. |
+| `reset()` | Clears the URL, key and messages, and stops a grant or revoke in progress (closes its popup and ignores later replies). It does not revoke access on the customer's site. |
+| `text( key )` | The label the element shows for a key. |
+
+A framework may set `value`, `strings` or the properties above before the element's script has loaded. The element reads them when it starts.
+
+## Events
+
+All events are `CustomEvent`s that bubble and cross shadow DOM boundaries (`composed`).
+
+| Event | `event.detail` | When |
+|---|---|---|
+| `granted` | `{ siteUrl, key, value, source }` | The customer granted access. `source` is `'popup'`, or `'manual'` when they pasted the key. |
+| `revoked` | `{ siteUrl, value, confirmed }` | The key was removed. `value` is now the site URL alone. `confirmed` is `false` when the customer's site never confirmed the revoke (see `revoke-timeout`). |
+| `change` | `{ value }` | The stored value changed (after `granted` or `revoked`). |
+| `grant-error` | `{ code, message, … }` | Something needs the customer's attention. The element also shows `message`. |
+
+Error codes:
+
+| `code` | Meaning |
+|---|---|
+| `invalid-url` | The site URL is not an `http://` or `https://` address (a bare host name gets `https://` added first), or it contains the link symbol U+1F517. |
+| `popup-blocked` | The browser blocked the popup. The element shows a link that opens the grant page in a new tab (`detail.url`), and a box to paste the key. |
+| `popup-closed` | The popup closed before the customer's site replied. The element shows the box to paste the key. |
+| `grant-failed` | The customer's site reported an error. `message` is its text and `clientCode` its code. |
+| `key-missing` | The customer's site reported a grant without a key. |
+| `manual-key-missing` | The customer pressed "Use this key" with the box empty. |
+| `revoke-failed` | The customer's site reported a revoke error. |
+| `revoke-timeout` | The customer's site did not confirm the revoke in time. The element removes the key anyway (the customer asked for it gone, so it should not reach your support team), fires `revoked` with `confirmed: false`, and tells the customer to check the Users screen on their site. |
+
+## Labels and translation
+
+Every label has an English default. Override any of them with a `text-*` attribute, or with the `strings` property:
+
+```html
+<trustedlogin-grant namespace="acme" text-grant-access="Dar acceso" text-site-url-label="URL de su sitio"></trustedlogin-grant>
+```
+
+```js
+document.querySelector( 'trustedlogin-grant' ).strings = {
+  grantAccess: 'Dar acceso',
+  siteUrlLabel: 'URL de su sitio',
+};
+```
+
+| Key (`strings`) | Attribute | Default |
+|---|---|---|
+| `siteUrlLabel` | `text-site-url-label` | Your site URL |
+| `placeholder` | `text-placeholder` | https://example.com |
+| `grantAccess` | `text-grant-access` | Grant Access |
+| `granting` | `text-granting` | Granting Access… |
+| `revokeAccess` | `text-revoke-access` | Revoke Access |
+| `revoking` | `text-revoking` | Revoking Access… |
+| `hasAccessToSite` | `text-has-access-to-site` | [vendor] has access to [login_site] |
+| `vendorName` | `text-vendor-name` | Support (the `vendor` attribute wins) |
+| `accessRevoked` | `text-access-revoked` | Access revoked. |
+| `invalidUrl` | `text-invalid-url` | Please enter a valid URL (for example, https://example.com). |
+| `popupBlocked` | `text-popup-blocked` | Your browser blocked the popup. Click the link below to grant access in a new tab. |
+| `openManually` | `text-open-manually` | Open grant-access page in a new tab |
+| `popupBlockedRevoke` | `text-popup-blocked-revoke` | Your browser blocked the popup. Click the link below to revoke access in a new tab. |
+| `openManuallyRevoke` | `text-open-manually-revoke` | Open revoke-access page in a new tab |
+| `popupClosedEarly` | `text-popup-closed-early` | The window closed before access was granted. If you saw a "Page not found" page, log in to your WordPress site in this browser and try again. If it still shows, open your WordPress dashboard, copy the address from your browser's address bar, and paste it here. |
+| `keyMissing` | `text-key-missing` | The grant response did not include an access key. Please try again. |
+| `grantFailed` | `text-grant-failed` | Grant failed. Please try again. |
+| `revokeFailed` | `text-revoke-failed` | Revoke failed. Please try again. |
+| `revokeTimeout` | `text-revoke-timeout` | We could not confirm that access was revoked. Check the Users screen on your site and delete the support user if it is still there. |
+| `manualKeyLabel` | `text-manual-key-label` | Or enter the access key manually |
+| `manualKeyHint` | `text-manual-key-hint` | Copy the access key shown on the client site after granting access, then paste it here. |
+| `manualKeySubmit` | `text-manual-key-submit` | Use this key |
+| `manualKeyMissing` | `text-manual-key-missing` | Please paste the access key before continuing. |
+
+The keys match the Gravity Forms field's translated strings, so a WordPress site can pass the same translations to both.
+
+## Styling
+
+The element draws its controls in shadow DOM, so your page's CSS does not change them by accident. Change them on purpose in two ways.
+
+**CSS custom properties**, set on the element or any parent:
+
+```css
+trustedlogin-grant {
+  --tl-grant-button-bg: #0b5cff;
+  --tl-grant-button-text: #fff;
+  --tl-grant-radius: 8px;
+}
+```
+
+| Property | Default |
+|---|---|
+| `--tl-grant-font` | inherit |
+| `--tl-grant-text` | inherit |
+| `--tl-grant-gap` | 0.5rem |
+| `--tl-grant-label-weight` | 600 |
+| `--tl-grant-input-padding` | 0.5rem 0.75rem |
+| `--tl-grant-input-bg` | #fff |
+| `--tl-grant-input-readonly-bg` | #f6f7f7 |
+| `--tl-grant-border` | #8c8f94 |
+| `--tl-grant-radius` | 4px |
+| `--tl-grant-focus` | #2271b1 |
+| `--tl-grant-button-padding` | 0.5rem 1rem |
+| `--tl-grant-button-bg` | #1b2b59 |
+| `--tl-grant-button-text` | #fff |
+| `--tl-grant-revoke-bg` | #fff |
+| `--tl-grant-revoke-text` | #b32d2e |
+| `--tl-grant-secondary-bg` | #f0f0f1 |
+| `--tl-grant-secondary-text` | #1b2b59 |
+| `--tl-grant-success` | #00703c |
+| `--tl-grant-error` | #b32d2e |
+| `--tl-grant-manual-padding` | 0.75rem |
+
+The element loads its styles with a constructed stylesheet (`adoptedStyleSheets`), so it works on pages whose Content Security Policy blocks inline `<style>` elements. Older browsers without constructed stylesheets get a `<style>` element instead.
+
+**`::part()`**, for anything else:
+
+```css
+trustedlogin-grant::part(button) { text-transform: uppercase; }
+trustedlogin-grant[state="granted"]::part(status) { font-weight: 600; }
+```
+
+Parts: `container`, `label`, `row`, `input`, `button`, `status`, `error`, `fallback`, `fallback-link`, `manual`, `manual-label`, `manual-hint`, `manual-input`, `manual-button`.
+
+## WordPress in a subfolder or in its own folder
+
+The element opens `wp-login.php` under the address the customer typed, so a site at `https://example.com/blog` gets `https://example.com/blog/wp-login.php`. Before it adds `wp-login.php`, it cleans up the address:
+
+- It drops the query, the `#` part and any trailing slash.
+- It cuts a pasted WordPress path and everything after it: `/wp-admin…`, `/wp-login.php…`, `/wp-json…`, `/index.php…`, `/xmlrpc.php…` and `/wp-signup.php…`. So `https://example.com/blog/wp-admin/options.php` opens `https://example.com/blog/wp-login.php`.
+
+The stored value keeps the address as the customer typed it.
+
+Some sites keep the WordPress files in their own folder: the site is at `https://example.com`, but WordPress is at `https://example.com/wp` (Bedrock and similar setups). There, `https://example.com/wp-login.php` with the element's query shows a "Page not found" page. To handle this, the element opens the popup at the typed address and, at the same time, asks the site's REST API where WordPress is (`/?rest_route=/`, which works with any permalink setting). When the answer is a different folder on the same origin, the element moves the popup there before the customer does anything in it. It remembers the folder until the customer types another site. The request sends no cookies and gives up after 3 seconds.
+
+This does not help when the site blocks its REST API to visitors who are not logged in, as some security plugins do. The popup then shows the site's "Page not found" page. When the customer closes it, the element asks them to open their WordPress dashboard and paste its address from the browser's address bar. The element cuts a dashboard address (anything from `/wp-admin` on) back to the WordPress folder, so `https://example.com/wp/wp-admin/index.php` opens `https://example.com/wp/wp-login.php`.
+
+This cut needs `/wp-admin` in the address. On a site where a security plugin renamed the admin folder, the pasted address keeps the renamed path and the grant window shows "Page not found" again. The customer then needs to type the address of the folder WordPress is in, such as `https://example.com/wp`. Sites that hide `wp-login.php` itself (WPS Hide Login, or the "Rename login page" setting in All In One WP Security) show the grant screen only when the vendor's plugin bundles a TrustedLogin client SDK released after 1.11.0, the customer is already logged in to their site in the same browser, and the element runs on the vendor's website (the host set as `vendor/website` in the SDK). Otherwise the grant window shows "Page not found", whatever address is typed.
+
+## How replies are checked
+
+The element opens `<site address>/wp-login.php?action=trustedlogin&ns=<namespace>&origin=<your page's origin>`, and `&revoking=true` for a revoke. See [WordPress in a subfolder](#wordpress-in-a-subfolder-or-in-its-own-folder) for the site address. The client SDK on the customer's site posts its replies only to the origin in `origin`.
+
+The element accepts a reply only when:
+
+- its origin (scheme, host and port) matches the origin of the site URL the customer entered (the path does not matter here; a reply carries only its origin), and
+- it came from the popup this element opened. When the popup was blocked and the customer used the fallback link, the first window that replies is adopted, unless another element on the page already claimed it.
+
+Each element on a page opens its own popup and accepts only its own replies.
+
+## Revoke and the allowed hosts
+
+Grant and revoke reach your page in different ways.
+
+- **Grant**: the client SDK posts `granted` straight to the `origin` in the popup's URL. This works from any host.
+- **Revoke**: the client SDK removes the support user, then reloads the popup with `?revoked=1`. Before it posts `revoked`, it checks the host of the `origin` against a list of allowed hosts. If the host is not on the list, it drops `origin`, and no `revoked` message reaches your page.
+
+The allowed hosts are the hosts of these client SDK settings, plus the customer's own site:
+
+- `vendor/website`
+- `vendor/support_url`
+
+To allow another host, the plugin or theme that includes the client SDK adds its URL with this filter (replace `{ns}` with your namespace):
+
+```php
+add_filter( 'trustedlogin/{ns}/login_feedback/allowed_referer_urls', function ( $urls ) {
+    $urls[] = 'https://help.example.com';
+    return $urls;
+} );
+```
+
+The client compares hosts only, then posts `revoked` to the origin of the URL on the list, not to your page's origin. So the allowed URL must have the same scheme and port as the page with your form: `https://help.example.com` does not reach a form on `http://help.example.com:8080`.
+
+When your form's host is not allowed, the element waits `revoke-timeout` milliseconds, then removes the key and asks the customer to check their site (the `revoke-timeout` error). The support user was most likely removed, but the element cannot confirm it.
+
+## Build your own interface
+
+If you want your own markup, use `GrantFlow`, the part of the package with no interface. The element and the Gravity Forms field are both built on it.
+
+```js
+import { GrantFlow, isValidSiteUrl, normalizeSiteUrl, formatValue } from '@trustedlogin/grant-access';
+
+const flow = new GrantFlow( {
+  namespace: 'your-namespace',
+  // Optional: discover: false turns off the WordPress folder lookup;
+  // discoveryTimeout (3000) is how long it waits, in milliseconds.
+  onEvent( type, detail ) {
+    // 'granted' has detail.key. Others: 'granting', 'grant_error', 'key-missing',
+    // 'revoking', 'revoked', 'revoke_error', 'revoke-timeout' (the flow has ended),
+    // 'blocked' (detail.url), 'popup-closed' (detail.receivedProgress), 'message'.
+  },
+} );
+
+button.addEventListener( 'click', () => {
+  const siteUrl = normalizeSiteUrl( input.value ); // Adds https:// to a bare host.
+
+  if ( isValidSiteUrl( siteUrl ) ) {
+    flow.setSite( siteUrl );
+    flow.open( 'grant' ); // Call from the click handler, or the browser may block the popup.
+  }
+} );
+
+// To stop a grant or revoke in progress:
+flow.cancel();
+
+// When the form goes away:
+flow.destroy();
+```
+
+`flow.siteBase` is the cleaned-up address the customer typed, and `flow.wordpressUrl` is the WordPress folder the lookup found (empty until it finds one). `toSiteBase( url )`, `discoverSiteUrl( siteBase )` and `lookupSiteUrl( siteBase )` (which also returns `found` and says why it did or did not find a folder; a failed lookup is not saved, so the next `open()` looks again) are exported for your own use. With `debug` on, the flow logs the lookup, its result and where it moved the popup; it never logs the access key.
+
+## Browser support
+
+The build targets Chrome and Edge 80, Firefox 78 and Safari 14.1, and every later version. The browser tests run in Chromium. The element uses a hidden input rather than form-associated custom elements, so form submission works in all of them.
+
+Each file in `dist/` has a source map next to it (`.js.map`), so browser developer tools show the original source.
+
+## Development
+
+```sh
+git clone https://github.com/trustedlogin/grant-access.git
+cd grant-access
+npm ci
+npm ci --prefix e2e/frameworks   # React 19 and Svelte 5, for the browser tests only
+npm run build          # dist/index.js, dist/trustedlogin-grant.min.js, their source maps and dist/index.d.ts
+npm test               # Unit tests (Jest, React 18) and the check of types/index.d.ts against src/
+npm run test:browser   # Playwright, Chromium
+```
+
+To release a version: update `version` in `package.json` and `CHANGELOG.md`, run `npm run build && npm run sri` to put the new version and hash in the `<script>` tag above, commit, then push a tag such as `v0.2.0`. GitHub Actions tests and publishes it to npm with provenance.
+
+## License
+
+MIT. You can use it in any site or app, open source or not. See [LICENSE](LICENSE).

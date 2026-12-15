@@ -1,0 +1,76 @@
+{
+  "name": "@trustedlogin/grant-access",
+  "version": "0.1.0",
+  "description": "A Grant Access button for any support form. Customers grant TrustedLogin support access to their WordPress site in one click.",
+  "keywords": [
+    "trustedlogin",
+    "wordpress",
+    "support",
+    "custom-element",
+    "web-component"
+  ],
+  "homepage": "https://docs.trustedlogin.com/Connector/grant-access",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/trustedlogin/grant-access.git"
+  },
+  "bugs": {
+    "url": "https://github.com/trustedlogin/grant-access/issues",
+    "email": "admin@trustedlogin.com"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "unpkg": "./dist/trustedlogin-grant.min.js",
+  "jsdelivr": "./dist/trustedlogin-grant.min.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": "./dist/trustedlogin-grant.min.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "sideEffects": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepublishOnly": "node scripts/build.mjs && node scripts/sri.mjs --check",
+    "sri": "node scripts/sri.mjs --write",
+    "test": "npm run test:unit && npm run test:types",
+    "test:unit": "jest",
+    "test:types": "tsc --noEmit --strict --allowJs --lib es2020,dom --module esnext --moduleResolution bundler types/check.ts types/source-check.ts",
+    "test:browser": "node scripts/build.mjs && node e2e/frameworks/build.mjs && playwright test --config e2e/playwright.config.mjs"
+  },
+  "devDependencies": {
+    "@babel/core": "8.1.7",
+    "@babel/preset-env": "8.1.5",
+    "@babel/preset-react": "8.1.5",
+    "@playwright/test": "1.65.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "babel-jest": "30.5.2",
+    "esbuild": "0.28.2",
+    "jest": "30.5.2",
+    "jest-environment-jsdom": "30.5.2",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "typescript": "6.0.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "jest": {
+    "testEnvironment": "jsdom",
+    "testMatch": [
+      "<rootDir>/test/**/*.test.js"
+    ]
+  }
+}

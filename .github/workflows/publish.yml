@@ -1,0 +1,67 @@
+# Publishes to npm when a version tag is pushed: `git tag v0.1.0 && git push origin v0.1.0`.
+#
+# npm accepts the publish through trusted publishing (no stored token) and
+# records provenance, which links the published files to this commit. Before
+# trusted publishing is set up on npmjs.com, a one-time NPM_TOKEN repository
+# secret can do the first publish; delete it once trusted publishing works.
+name: Publish
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Check the tag matches package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json ($version)."
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm ci --prefix e2e/frameworks
+
+      - name: Unit tests and type checks
+        run: npm test
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Browser tests
+        run: npm run test:browser
+
+      - name: Build
+        run: npm run build
+
+      - name: Check the README's script tag matches the build
+        run: node scripts/sri.mjs --check
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm --version
+
+      - name: Publish
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/.npmrc"
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"
+          fi
+          npm publish --provenance --access public --ignore-scripts

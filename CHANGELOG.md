@@ -1,0 +1,13 @@
+# Changelog
+
+All notable changes to `@trustedlogin/grant-access`. Versions follow [Semantic Versioning](https://semver.org).
+
+## 0.1.0 (not released yet)
+
+First release.
+
+- `<trustedlogin-grant>`: a Grant Access button for any support form. The customer types their site address, approves access in a popup on their own site, and the form gets the access key in a hidden input.
+- `GrantFlow`, for forms that draw their own fields.
+- Works in plain HTML and in React, Svelte, Vue and other frameworks.
+- Finds the WordPress folder when WordPress is installed in a subfolder or in its own folder.
+- Types for TypeScript, and a source map for each built file.
