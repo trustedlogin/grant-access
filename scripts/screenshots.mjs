@@ -23,9 +23,9 @@ const key    = '8f3a2c1e5b7d4e9aa1c32d4f6b8e0a91';
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
 
 const THEMES = {
-	trustedlogin: { label: 'TrustedLogin', page: '#f7fafc', card: '#fff', border: '#e2e8f0', ink: '#1a202c', muted: '#4a5568' },
-	rounded:      { label: 'Rounded', page: '#eef4fb', card: '#fff', border: '#dbe4ef', ink: '#2d3748', muted: '#4a5568' },
-	dark:         { label: 'Dark', page: '#0f141c', card: '#1a202c', border: '#2d3748', ink: '#edf2f7', muted: '#cbd5e0' },
+	trustedlogin: { page: '#f7fafc', card: '#fff', border: '#e2e8f0', ink: '#1a202c', muted: '#4a5568', radius: '6px', shadow: true },
+	minimal:      { page: '#f7fafc', card: '#fff', border: '#e2e8f0', ink: '#1a202c', muted: '#4a5568', radius: '0', shadow: false },
+	dark:         { page: '#0f141c', card: '#1a202c', border: '#2d3748', ink: '#edf2f7', muted: '#cbd5e0', radius: '6px', shadow: true },
 };
 
 /**
@@ -52,7 +52,7 @@ function stubWindowOpen() {
 	};
 }
 
-/** A page for one theme: a card holding the elements, labeled by state. */
+/** A page for one theme: a card holding the elements, one state per row, each labeled. */
 function themePage( theme, cells, { width = 30, columns = 1 } = {} ) {
 	const t = THEMES[ theme ];
 
@@ -62,8 +62,9 @@ function themePage( theme, cells, { width = 30, columns = 1 } = {} ) {
 <style>
 	:root { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: ${ t.ink }; }
 	body { margin: 0; padding: 28px; background: ${ t.page }; display: inline-block; }
-	.card { width: ${ width }rem; display: grid; grid-template-columns: repeat(${ columns }, 1fr); gap: 1.75rem 2rem; padding: 1.75rem; background: ${ t.card }; border: 1px solid ${ t.border }; border-radius: 16px; box-shadow: 0 1px 2px rgb(26 32 44 / .06), 0 12px 32px -12px rgb(27 43 89 / .25); }
-	.cell { display: grid; gap: .625rem; align-content: start; }
+	.card { width: ${ width }rem; display: grid; grid-template-columns: repeat(${ columns }, 1fr); column-gap: 2rem; padding: 0 2rem; background: ${ t.card }; border: 1px solid ${ t.border }; border-radius: ${ t.radius };${ t.shadow ? ' box-shadow: 0 1px 2px rgb(26 32 44 / .06), 0 12px 32px -12px rgb(27 43 89 / .25);' : '' } }
+	.cell { display: grid; gap: .75rem; align-content: start; padding: 1.75rem 0; }
+	.cell + .cell { border-top: 1px solid ${ t.border }; }
 	.cell.wide { grid-column: 1 / -1; }
 	.tag { font: 600 .75rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; text-transform: uppercase; color: ${ t.muted }; }
 </style></head><body><div class="card" id="shot">

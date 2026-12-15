@@ -1,19 +1,22 @@
 /*
  * TrustedLogin theme for <trustedlogin-grant>.
  *
- * Navy and sky blue from trustedlogin.com. Copy it into your stylesheet and
- * change any value. Every color pair meets WCAG 2.2 AA contrast.
+ * Navy and sky blue from trustedlogin.com, with its small corners. Spacing
+ * sits on a 4px grid: a label is close to its field, and each step down
+ * (the status line, the fallback link, the key box) gets more room than the
+ * one before. Copy it into your stylesheet and change any value. Every
+ * color pair meets WCAG 2.2 AA contrast.
  */
 trustedlogin-grant {
-	--tl-grant-gap: 0.625rem;
+	--tl-grant-gap: 0.5rem;
 	--tl-grant-text: #1a202c;
 	--tl-grant-border: #718096;
-	--tl-grant-radius: 8px;
+	--tl-grant-radius: 4px;
 	--tl-grant-focus: #1099d6;
-	--tl-grant-input-padding: 0.625rem 0.875rem;
+	--tl-grant-input-padding: 0.625rem 0.75rem;
 	--tl-grant-input-bg: #fff;
 	--tl-grant-input-readonly-bg: #f7fafc;
-	--tl-grant-button-padding: 0.625rem 1.125rem;
+	--tl-grant-button-padding: 0.625rem 1rem;
 	--tl-grant-button-bg: #1b2b59;
 	--tl-grant-button-text: #fff;
 	--tl-grant-revoke-bg: #fff;
@@ -25,6 +28,11 @@ trustedlogin-grant {
 	--tl-grant-manual-padding: 1rem;
 }
 
+/* The same width in every state, so the address field does not jump. */
+trustedlogin-grant::part(button) {
+	min-width: 11rem;
+}
+
 trustedlogin-grant::part(button),
 trustedlogin-grant::part(manual-button) {
 	transition: background-color 0.15s ease;
@@ -34,11 +42,22 @@ trustedlogin-grant:not([state="granted"])::part(button):hover {
 	background: #2c4073;
 }
 
+trustedlogin-grant::part(status),
+trustedlogin-grant::part(error) {
+	font-size: 0.9375rem;
+}
+
 trustedlogin-grant::part(manual) {
+	margin-top: 0.5rem;
+	gap: 0.75rem;
 	background: #f7fafc;
+	border-style: solid;
+	border-color: #cbd5e0;
 }
 
 trustedlogin-grant::part(manual-hint) {
+	margin-top: -0.5rem;
+	font-size: 0.9375rem;
 	color: #4a5568;
 }
 

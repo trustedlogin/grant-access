@@ -313,7 +313,7 @@ Three themes, built only from the properties and parts below. Each is one short 
 <table>
   <tr>
     <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-trustedlogin.png" width="260" alt="TrustedLogin theme: navy Grant Access button, white fields"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/trustedlogin.css"><b>TrustedLogin</b></a></td>
-    <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-rounded.png" width="260" alt="Rounded theme: tinted fields, a navy-to-blue gradient button"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/rounded.css"><b>Rounded</b></a></td>
+    <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-minimal.png" width="260" alt="Minimal theme: square corners, ink-colored button, no fills"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/minimal.css"><b>Minimal</b></a></td>
     <td align="center"><img src="https://raw.githubusercontent.com/trustedlogin/grant-access/main/docs/images/theme-dark.png" width="260" alt="Dark theme: slate fields, a sky blue button"><br><a href="https://github.com/trustedlogin/grant-access/blob/main/examples/themes/dark.css"><b>Dark</b></a></td>
   </tr>
 </table>
